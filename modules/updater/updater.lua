@@ -8,6 +8,8 @@
 Updater = {}
 
 local PROBY = 3
+local MAKS_MANIFEST = 8 * 1024 * 1024
+local MAKS_PODPIS = 64 * 1024
 local LIMIT_SPRAWDZANIA = 12000 -- ms na pobranie manifestu i podpisu
 local STRONA_POBIERANIA = 'https://runaria.pl/pobierz'
 
@@ -36,11 +38,18 @@ local function ustawStatus(tekst)
   end
 end
 
+local function limit(bajty)
+  if g_http.setMaxResponseSize then
+    g_http.setMaxResponseSize(bajty)
+  end
+end
+
 local function zakoncz()
   if zakonczono then
     return
   end
   zakonczono = true
+  limit(0)
   removeEvent(zdarzenie)
   zdarzenie = nil
   if operacja then
@@ -127,6 +136,7 @@ local function pobierz(plan, indeks, proba, pobrane)
   okno.mainProgress:setPercent(plan.bajty > 0 and math.floor(100 * pobrane / plan.bajty) or 0)
   okno.downloadProgress:setPercent(0)
 
+  limit(obiekt.rozmiar + 1024)
   operacja = HTTP.download(obiekt.url, obiekt.sha256, function(_, _, err)
     operacja = nil
     if not okno then return end
@@ -143,16 +153,25 @@ local function pobierz(plan, indeks, proba, pobrane)
       zdarzenie = scheduleEvent(function() pobierz(plan, indeks, proba + 1, pobrane) end, 1000 * proba)
       return
     end
+    limit(0)
     pobierz(plan, indeks + 1, 1, pobrane + obiekt.rozmiar)
   end, function(postep)
     if okno then okno.downloadProgress:setPercent(postep) end
   end)
 end
 
-local function sprawdz(manifest, podpis)
+local pobierzManifest
+
+local function sprawdz(manifest, podpis, ponowienie)
+  local ok, plan = pcall(json.decode, g_aktualizacja.plan(manifest, podpis))
+  -- manifest i podpis podmieniane są na serwerze dwoma rename: przy trafieniu w tę chwilę spróbuj raz jeszcze
+  if ok and type(plan) == 'table' and plan.status == 'blad' and not ponowienie and
+      tostring(plan.blad):find('podpis', 1, true) then
+    log('podpis nie pasuje, ponawiam')
+    return scheduleEvent(function() pobierzManifest(true) end, 2000)
+  end
   removeEvent(zdarzenie)
   zdarzenie = nil
-  local ok, plan = pcall(json.decode, g_aktualizacja.plan(manifest, podpis))
   if not ok or type(plan) ~= 'table' then
     log('zła odpowiedź planu')
     return zakoncz()
@@ -192,7 +211,13 @@ function Updater.init(loadModulesFunc)
     zakoncz()
   end, LIMIT_SPRAWDZANIA)
 
+  pobierzManifest(false)
+end
+
+pobierzManifest = function(ponowienie)
+  if zakonczono then return end
   local adres = g_aktualizacja.adres()
+  limit(MAKS_MANIFEST)
   operacja = HTTP.get(adres .. 'manifest.json', function(manifest, err)
     operacja = nil
     if zakonczono then return end
@@ -200,14 +225,16 @@ function Updater.init(loadModulesFunc)
       log('brak manifestu: ' .. tostring(err))
       return zakoncz()
     end
+    limit(MAKS_PODPIS)
     operacja = HTTP.get(adres .. 'manifest.sig', function(podpis, err2)
       operacja = nil
+      limit(0)
       if zakonczono then return end
       if err2 or type(podpis) ~= 'string' or podpis == '' then
         log('brak podpisu: ' .. tostring(err2))
         return zakoncz()
       end
-      sprawdz(manifest, podpis)
+      sprawdz(manifest, podpis, ponowienie)
     end)
   end)
 end

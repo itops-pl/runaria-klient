@@ -692,11 +692,14 @@ int Http::get(const std::string& url, int timeout)
 
     const auto lastProgress = std::make_shared<ticks_t>(0);
 
-    request->onProgressCallback = [this, result, lastProgress](int current, int total) {
+    const int limit = m_maxResponseSize.load();
+    request->onProgressCallback = [this, result, lastProgress, limit](int current, int total) {
         const int progress = computeProgress(current, total);
 
         if (result->finished.load() || result->canceled.load())
             return false;
+        if (limit > 0 && (current > limit || total > limit))
+            return false; // Runaria: za duża odpowiedź
         result->progress = progress;
 
         if (!shouldEmitProgress(*lastProgress, progress))
@@ -774,11 +777,14 @@ int Http::post(const std::string& url, const std::string& data, int timeout, boo
 
     const auto lastProgress = std::make_shared<ticks_t>(0);
 
-    request->onProgressCallback = [this, result, lastProgress](int current, int total) {
+    const int limit = m_maxResponseSize.load();
+    request->onProgressCallback = [this, result, lastProgress, limit](int current, int total) {
         const int progress = computeProgress(current, total);
 
         if (result->finished.load() || result->canceled.load())
             return false;
+        if (limit > 0 && (current > limit || total > limit))
+            return false; // Runaria: za duża odpowiedź
         result->progress = progress;
 
         if (!shouldEmitProgress(*lastProgress, progress))
@@ -846,7 +852,8 @@ int Http::download(const std::string& url, const std::string& path, int timeout)
     const auto lastBytes = std::make_shared<int>(0);
     const auto lastProgress = std::make_shared<ticks_t>(0);
 
-    request->onProgressCallback = [this, result, lastSpeedSample, lastBytes, lastProgress](int current, int total) {
+    const int limit = m_maxResponseSize.load();
+    request->onProgressCallback = [this, result, lastSpeedSample, lastBytes, lastProgress, limit](int current, int total) {
         const ticks_t now = stdext::millis();
         const ticks_t elapsed = now - *lastSpeedSample;
         const int progress = computeProgress(current, total);
@@ -854,6 +861,8 @@ int Http::download(const std::string& url, const std::string& path, int timeout)
 
         if (result->finished.load() || result->canceled.load())
             return false;
+        if (limit > 0 && (current > limit || total > limit))
+            return false; // Runaria: za duża odpowiedź
 
         if (elapsed > 0) {
             speed = ((current - *lastBytes) * 1000) / elapsed;
@@ -1163,7 +1172,7 @@ std::shared_ptr<ix::HttpRequestArgs> Http::buildRequest(const std::string& url, 
     if (m_enable_time_out_on_read_write) {
         request->transferTimeout = timeout;
     }
-    request->followRedirects = true;
+    request->followRedirects = m_maxResponseSize.load() == 0; // Runaria: przy limicie bez przekierowań
     request->extraHeaders["User-Agent"] = m_userAgent;
     for (const auto& header : m_custom_header) {
         request->extraHeaders[header.first] = header.second;

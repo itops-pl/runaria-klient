@@ -148,8 +148,8 @@ if g_resources.getWriteDir() ~= '' then
     g_logger.setLogFile(g_resources.getWriteDir():gsub('[/\\]+$', '') .. '/' .. g_app.getCompactName() .. '.log')
 end
 
--- search all packages
-g_resources.searchAndAddPackages('/', '.otpkg', true)
+-- Runaria: bez paczek *.otpkg (szukane w każdym katalogu, także w katalogu użytkownika, i podpinane
+-- przed sprawdzonymi plikami). Runaria ich nie używa, a byłyby kodem spoza autoaktualizacji.
 
 -- load settings
 g_configs.loadSettings('/config.otml')
@@ -179,11 +179,7 @@ local function loadModules()
     g_modules.autoLoadModules(9999)
     g_modules.ensureModuleLoaded('client_mods')
 
-    local script = '/' .. g_app.getCompactName() .. 'rc.lua'
-
-    if g_resources.fileExists(script) then
-        dofile(script)
-    end
+    -- Runaria: bez /runariarc.lua (mógłby leżeć w katalogu użytkownika, poza sprawdzanymi plikami)
 
     -- Runaria: start udany (moduły załadowane, okno działa) -> autoaktualizacja nie wycofa tej wersji
     if g_aktualizacja then
