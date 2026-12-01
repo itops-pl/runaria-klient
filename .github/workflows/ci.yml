@@ -257,6 +257,10 @@ jobs:
       (needs.build-windows.result == 'success' || needs.build-linux.result == 'success' ||
        needs.build-macos.result == 'success' || needs.build-android-apk.result == 'success')
     runs-on: ubuntu-latest
+    # jedna publikacja naraz; nowszy przebieg czeka zamiast przerywać trwający upload
+    concurrency:
+      group: runaria-publish-testowa
+      cancel-in-progress: false
     permissions:
       contents: write
     steps:
@@ -281,6 +285,8 @@ jobs:
             mkdir "$d/Runaria"
             find "$1" -maxdepth 1 -type f ! -name '*.pdb' ! -name '*.lib' ! -name '*.exp' ! -name '*.ilk' -exec cp {} "$d/Runaria/" \;
             cp -R $RUNTIME "$d/Runaria/"
+            # Windows: jedna binarka otclient_*.exe -> Runaria.exe (tak opisuje to strona /pobierz)
+            for e in "$d"/Runaria/otclient*.exe; do [ -e "$e" ] && mv "$e" "$d/Runaria/Runaria.exe"; done
             ( cd "$d" && zip -qr9 "$OLDPWD/out/$2" Runaria )
           }
           if [ -d art/windows-solution-opengl ]; then pakuj art/windows-solution-opengl Runaria-Windows.zip; fi
@@ -293,8 +299,9 @@ jobs:
           if [ -n "$mac" ]; then cp "$mac" out/Runaria-macOS.zip; fi
           apk=$(find art -path '*android-release*' -name '*.apk' | head -1)
           if [ -n "$apk" ]; then cp "$apk" out/Runaria-Android.apk; fi
-          ls -l out
           test -n "$(ls out)"
+          ( cd out && sha256sum Runaria-* > SHA256SUMS.txt )
+          ls -l out; cat out/SHA256SUMS.txt
 
       - name: Upload to release
         shell: bash
@@ -307,5 +314,9 @@ jobs:
             gh release create testowa --prerelease --target "$GITHUB_SHA" \
               --title "Runaria - wersja testowa" --notes "Automatyczne paczki testowe klienta Runaria."
           fi
-          gh release upload testowa out/* --clobber
+          # najpierw paczki, na końcu SHA256SUMS.txt: serwer publikuje tylko pliki zgodne z sumami
+          gh release upload testowa out/Runaria-* --clobber
+          gh release upload testowa out/SHA256SUMS.txt --clobber
+          # tag przesunięty na commit, z którego zbudowano paczki („Source code” w wydaniu = binarki)
+          gh api -X PATCH "repos/${GH_REPO}/git/refs/tags/testowa" -f sha="$GITHUB_SHA" -F force=true >/dev/null
           gh release edit testowa --notes "Automatyczne paczki testowe klienta Runaria. Commit: ${GITHUB_SHA}"

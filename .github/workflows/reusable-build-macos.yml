@@ -124,9 +124,10 @@ jobs:
           mkdir -p "${RES}"
           for f in init.lua otclientrc.lua cacert.pem config.ini; do cp "${GITHUB_WORKSPACE}/${f}" "${RES}/"; done
           cp -R "${GITHUB_WORKSPACE}/data" "${GITHUB_WORKSPACE}/modules" "${GITHUB_WORKSPACE}/mods" "${RES}/"
-          xattr -cr OTClient.app
-          codesign --force --deep --sign - OTClient.app
-          ditto -c -k --keepParent OTClient.app "${ARTIFACT_NAME}.zip"
+          rm -rf Runaria.app && mv OTClient.app Runaria.app
+          xattr -cr Runaria.app
+          codesign --force --deep --sign - Runaria.app
+          ditto -c -k --keepParent Runaria.app "${ARTIFACT_NAME}.zip"
 
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
