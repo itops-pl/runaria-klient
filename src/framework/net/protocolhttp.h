@@ -108,6 +108,10 @@ public:
 
     void setEnableTimeOutOnReadWrite(const bool enable_time_out_on_read_write) { m_enable_time_out_on_read_write = enable_time_out_on_read_write; }
 
+    // Runaria: limit rozmiaru odpowiedzi dla kolejnych żądań (0 = bez limitu). Przy limicie żądanie
+    // nie podąża za przekierowaniami. Używa autoaktualizacja, żeby serwer nie zapchał pamięci klienta.
+    void setMaxResponseSize(const int bytes) { m_maxResponseSize = bytes > 0 ? bytes : 0; }
+
 private:
 #ifdef __EMSCRIPTEN__
     struct FetchContext;
@@ -136,6 +140,7 @@ private:
 
     std::atomic_bool m_working{ false };
     bool m_enable_time_out_on_read_write = false;
+    std::atomic<int> m_maxResponseSize{ 0 };
     std::atomic<int> m_operationId{ 1 };
     std::unordered_map<int, HttpResult_ptr> m_operations;
 #ifdef __EMSCRIPTEN__
