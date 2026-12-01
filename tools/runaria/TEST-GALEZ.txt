@@ -1,0 +1,1 @@
+Gałąź testowa autoaktualizacji. Do usunięcia po testach.
