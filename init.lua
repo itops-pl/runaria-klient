@@ -7,18 +7,20 @@ Services = {
     --updater = "https://runaria.pl/klient/updater", --./updater (później)
     websites = "https://runaria.pl/account", --./client_entergame "Forgot password" i ./client_topmenu "konto"
     getCoinsUrl = "https://runaria.pl/shop", --./game_market
+    -- Runaria: grafiki 15.25 tylko z runaria.pl (kopia sprawdzona hashami; skrypty/08-assety-klienta.sh w repo serwera).
+    -- repository = false (nie nil), żeby nie było cichego przejścia na GitHub Releases.
     clientAssets = {
         enabled = true,
-        repository = "dudantas/tibia-client",
+        manifestUrl = "https://runaria.pl/klient/assets.json",
+        repository = false,
         installSounds = true,
         strictManifestSha256 = true,
         allowRawFallbackHashMismatch = false,
-        allowMissingPackedRawFallback = true,
-        preferArchive = true,
+        allowMissingPackedRawFallback = false,
+        preferArchive = false,
         fallbackToArchiveOnManifestFailure = false,
-        installArchiveExtras = true,
-        archiveExtraPrefixes = { "bin" },
-        installPackagedFiles = true
+        installArchiveExtras = false,
+        installPackagedFiles = false
     }, -- ./client_assets
 }
 
