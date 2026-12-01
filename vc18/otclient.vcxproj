@@ -443,6 +443,8 @@
       <ForcedIncludeFiles></ForcedIncludeFiles>
     </ClCompile>
     <ClCompile Include="..\src\framework\core\resourcemanager.cpp" />
+    <ClCompile Include="..\src\framework\core\runaria_aktualizacja.cpp" />
+    <ClCompile Include="..\src\framework\core\runaria_aktualizacja_rdzen.cpp" />
     <ClCompile Include="..\src\framework\core\scheduledevent.cpp" />
     <ClCompile Include="..\src\framework\core\timer.cpp" />
     <ClCompile Include="..\src\framework\discord\discord.cpp" />
@@ -624,6 +626,9 @@
     <ClInclude Include="..\src\framework\core\module.h" />
     <ClInclude Include="..\src\framework\core\modulemanager.h" />
     <ClInclude Include="..\src\framework\core\resourcemanager.h" />
+    <ClInclude Include="..\src\framework\core\runaria_aktualizacja.h" />
+    <ClInclude Include="..\src\framework\core\runaria_aktualizacja_rdzen.h" />
+    <ClInclude Include="..\src\framework\core\runaria_klucze.h" />
     <ClInclude Include="..\src\framework\core\scheduledevent.h" />
     <ClInclude Include="..\src\framework\core\timer.h" />
     <ClInclude Include="..\src\framework\discord\discord.h" />

@@ -335,3 +335,6 @@ android/build/
 luajit-src/
 CMakeUserPresets.json
 **/.canary-shared-cache/
+
+# Runaria: generowane w CI (tools/runaria/wersja.sh)
+src/framework/core/runaria_wersja_gen.h

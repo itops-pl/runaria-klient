@@ -19,8 +19,11 @@ android {
         applicationId = "pl.runaria.klient" // Runaria (namespace kodu bez zmian)
         minSdk = 21
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        // Runaria: numer wydania z CI (ten sam co w programie, tools/runaria/wersja.sh). Rośnie z każdym
+        // wydaniem, więc Android pozwala zainstalować nowy APK na starym (przy tym samym kluczu podpisu).
+        val runariaWydanie = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toIntOrNull() ?: 1
+        versionCode = runariaWydanie
+        versionName = "0.1.$runariaWydanie"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         ndk {

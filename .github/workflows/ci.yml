@@ -302,7 +302,10 @@ jobs:
           apk=$(find art -path '*android-release*' -name '*.apk' | head -1)
           if [ -n "$apk" ]; then cp "$apk" out/Runaria-Android.apk; fi
           test -n "$(ls out)"
-          ( cd out && sha256sum Runaria-* > SHA256SUMS.txt )
+          # Runaria: manifest autoaktualizacji (podpisuje go właściciel offline) i pliki do niego
+          python3 tools/runaria/manifest.py --wersja "$GITHUB_RUN_NUMBER" --zrodla "$(bash tools/runaria/zrodla.sh)" \
+            --commit "$GITHUB_SHA" --out out
+          ( cd out && sha256sum Runaria-* aktualizacja.json > SHA256SUMS.txt )
           ls -l out; cat out/SHA256SUMS.txt
 
       - name: Upload to release
@@ -317,7 +320,7 @@ jobs:
               --title "Runaria - wersja testowa" --notes "Automatyczne paczki testowe klienta Runaria."
           fi
           # najpierw paczki, na końcu SHA256SUMS.txt: serwer publikuje tylko pliki zgodne z sumami
-          gh release upload testowa out/Runaria-* --clobber
+          gh release upload testowa out/Runaria-* out/aktualizacja.json --clobber
           gh release upload testowa out/SHA256SUMS.txt --clobber
           # tag przesunięty na commit, z którego zbudowano paczki („Source code” w wydaniu = binarki)
           gh api -X PATCH "repos/${GH_REPO}/git/refs/tags/testowa" -f sha="$GITHUB_SHA" -F force=true >/dev/null
