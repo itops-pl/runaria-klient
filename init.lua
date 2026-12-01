@@ -4,7 +4,9 @@
 -- updater
 Services = {
     -- Runaria: konto zakłada się i odzyskuje na stronie (logowanie z 2FA idzie przez play.runaria.pl)
-    --updater = "https://runaria.pl/klient/updater", --./updater (później)
+    -- Autoaktualizacja: adres i klucze podpisu są wkompilowane w program (g_aktualizacja), tu tylko włącznik.
+    -- Opis: docs/runaria-aktualizacje.md.
+    updater = "https://runaria.pl/klient/aktualizacja/", --./updater
     websites = "https://runaria.pl/account", --./client_entergame "Forgot password" i ./client_topmenu "konto"
     getCoinsUrl = "https://runaria.pl/shop", --./game_market
     -- Runaria: grafiki 15.25 tylko z runaria.pl (kopia sprawdzona hashami; skrypty/08-assety-klienta.sh w repo serwera).
@@ -83,7 +85,15 @@ g_app.setCompactName("runaria");
 g_app.setOrganizationName("runaria");
 
 g_app.hasUpdater = function()
-    return (Services.updater and Services.updater ~= "" and g_modules.getModule("updater"))
+    return (Services.updater and Services.updater ~= "" and g_aktualizacja and g_aktualizacja.wlaczona() and
+        g_modules.getModule("updater"))
+end
+
+-- Runaria: katalog z init.lua, modules, mods i data w użyciu. Po aktualizacji to zweryfikowana kopia
+-- w katalogu użytkownika (sprawdzana podpisem i SHA-256 przy każdym starcie), inaczej folder gry.
+local KATALOG_KODU = g_resources.getWorkDir()
+if g_aktualizacja and g_aktualizacja.katalogKodu() ~= "" then
+    KATALOG_KODU = g_aktualizacja.katalogKodu()
 end
 
 -- setup logger
@@ -104,12 +114,16 @@ else
 end
 
 -- add data directory to the search path
-if not g_resources.addSearchPath(g_resources.getWorkDir() .. 'data', true) then
+-- Runaria: najpierw data z folderu gry (tam jest grafika gry data/things), przed nią data z nakładki
+if KATALOG_KODU ~= g_resources.getWorkDir() then
+    g_resources.addSearchPath(g_resources.getWorkDir() .. 'data', true)
+end
+if not g_resources.addSearchPath(KATALOG_KODU .. 'data', true) then
     g_logger.fatal('Unable to add data directory to the search path.')
 end
 
 -- add modules directory to the search path
-if not g_resources.addSearchPath(g_resources.getWorkDir() .. 'modules', true) then
+if not g_resources.addSearchPath(KATALOG_KODU .. 'modules', true) then
     g_logger.fatal('Unable to add modules directory to the search path.')
 end
 
@@ -117,7 +131,7 @@ g_html.addGlobalStyle('/data/styles/html.css')
 g_html.addGlobalStyle('/data/styles/custom.css')
 
 -- try to add mods path too
-g_resources.addSearchPath(g_resources.getWorkDir() .. 'mods', true)
+g_resources.addSearchPath(KATALOG_KODU .. 'mods', true)
 
 -- setup directory for saving configurations
 g_resources.setupUserWriteDir(('%s/'):format(g_app.getCompactName()))
@@ -157,6 +171,11 @@ local function loadModules()
 
     if g_resources.fileExists(script) then
         dofile(script)
+    end
+
+    -- Runaria: start udany (moduły załadowane, okno działa) -> autoaktualizacja nie wycofa tej wersji
+    if g_aktualizacja then
+        scheduleEvent(function() g_aktualizacja.potwierdzStart() end, 5000)
     end
 
     -- uncomment the line below so that modules are reloaded when modified. (Note: Use only mod dev)

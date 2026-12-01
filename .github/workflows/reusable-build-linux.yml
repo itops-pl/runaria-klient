@@ -26,6 +26,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v6
 
+      # Runaria: numer wydania i skrót źródeł w programie (autoaktualizacja, docs/runaria-aktualizacje.md)
+      - name: Runaria build info
+        shell: bash
+        run: bash tools/runaria/wersja.sh
+
       - name: Export GitHub Actions cache environment variables
         uses: actions/github-script@v9
         with:

@@ -24,6 +24,7 @@
 #include "client/gameconfig.h"
 #include "framework/core/graphicalapplication.h"
 #include "framework/core/resourcemanager.h"
+#include "framework/core/runaria_aktualizacja.h"
 #include "framework/luaengine/luainterface.h"
 #include "framework/platform/platform.h"
 #ifdef ANDROID
@@ -148,15 +149,19 @@ int main(const int argc, const char* argv[])
     }
 #endif
 
-    if (g_resources.launchCorrect(args)) {
-        return 0; // started other executable
-    }
+    // Runaria: upstreamowe launchCorrect() uruchamiało najnowszy plik "<nazwa>-*.exe" z folderu gry
+    // bez żadnej weryfikacji. Binarkę podmienia teraz autoaktualizacja (podpisany manifest, SHA-256).
 
     // find script init.lua and run it
     ALOGD("main: discovering work dir...");
     if (!g_resources.discoverWorkDir("init.lua"))
         g_logger.fatal("Unable to find work directory, the application cannot be initialized.");
     ALOGD("main: work dir found: %s", g_resources.getWorkDir().c_str());
+
+    // Runaria: zweryfikowane pliki z autoaktualizacji (nakładka przed katalogiem instalacji)
+    // albo wycofanie wersji, która się nie uruchamiała. Przed init.lua.
+    if (!g_aktualizacja.start(g_resources.getWorkDir()))
+        return 0; // uruchomiono przywrócony program
 
     if (shouldShowHelp(args)) {
         printHelp(args[0]);

@@ -27,6 +27,7 @@
 #include <framework/core/module.h>
 #include <framework/core/modulemanager.h>
 #include <framework/core/resourcemanager.h>
+#include <framework/core/runaria_aktualizacja.h>
 #include <framework/luaengine/luainterface.h>
 #include <framework/platform/platform.h>
 #include <framework/proxy/proxy.h>
@@ -249,6 +250,21 @@ void Application::registerLuaFunctions()
     g_lua.bindSingletonFunction("g_dispatcher", "cycleEventEx", &EventDispatcher::cycleEventEx, &g_dispatcher);
     g_lua.bindSingletonFunction("g_dispatcher", "deferEvent", &EventDispatcher::deferEvent, &g_dispatcher);
     g_lua.bindSingletonFunction("g_dispatcher", "deferEventEx", &EventDispatcher::deferEventEx, &g_dispatcher);
+
+    // Runaria: autoaktualizacja (docs/runaria-aktualizacje.md)
+    g_lua.registerSingletonClass("g_aktualizacja");
+    g_lua.bindSingletonFunction("g_aktualizacja", "wlaczona", &RunariaAktualizacja::wlaczona, &g_aktualizacja);
+    g_lua.bindSingletonFunction("g_aktualizacja", "wersja", &RunariaAktualizacja::wersja, &g_aktualizacja);
+    g_lua.bindSingletonFunction("g_aktualizacja", "wersjaBinarki", &RunariaAktualizacja::wersjaBinarki, &g_aktualizacja);
+    g_lua.bindSingletonFunction("g_aktualizacja", "zrodla", &RunariaAktualizacja::zrodla, &g_aktualizacja);
+    g_lua.bindSingletonFunction("g_aktualizacja", "platforma", &RunariaAktualizacja::platforma, &g_aktualizacja);
+    g_lua.bindSingletonFunction("g_aktualizacja", "katalogKodu", &RunariaAktualizacja::katalogKodu, &g_aktualizacja);
+    g_lua.bindSingletonFunction("g_aktualizacja", "adres", &RunariaAktualizacja::adres, &g_aktualizacja);
+    g_lua.bindSingletonFunction("g_aktualizacja", "komunikatStartu", &RunariaAktualizacja::komunikatStartu, &g_aktualizacja);
+    g_lua.bindSingletonFunction("g_aktualizacja", "plan", &RunariaAktualizacja::plan, &g_aktualizacja);
+    g_lua.bindSingletonFunction("g_aktualizacja", "zapisz", &RunariaAktualizacja::zapisz, &g_aktualizacja);
+    g_lua.bindSingletonFunction("g_aktualizacja", "zainstaluj", &RunariaAktualizacja::zainstaluj, &g_aktualizacja);
+    g_lua.bindSingletonFunction("g_aktualizacja", "potwierdzStart", &RunariaAktualizacja::potwierdzStart, &g_aktualizacja);
 
     // ResourceManager
     g_lua.registerSingletonClass("g_resources");

@@ -346,6 +346,8 @@ set(SOURCE_FILES
         framework/core/module.cpp
         framework/core/modulemanager.cpp
         framework/core/resourcemanager.cpp
+        framework/core/runaria_aktualizacja.cpp
+        framework/core/runaria_aktualizacja_rdzen.cpp
         framework/core/scheduledevent.cpp
         framework/core/unzipper.cpp
         framework/core/unzipper.h

@@ -83,6 +83,15 @@ public:
 
     void clearDownloads() { m_downloads.clear(); }
 
+    // Runaria: zwolnienie pamięci po zapisaniu pobranego pliku (autoaktualizacja)
+    void removeFile(std::string path)
+    {
+        if (!path.empty() && path[0] == '/')
+            path = path.substr(1);
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_downloads.erase(path);
+    }
+
     HttpResult_ptr getFile(std::string path)
     {
         if (!path.empty() && path[0] == '/')

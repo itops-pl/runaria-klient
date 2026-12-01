@@ -1,374 +1,224 @@
+-- Runaria: autoaktualizacja przy starcie (zastępuje upstreamowy updater).
+-- Manifest i podpis pobiera Lua, ale wszystko, co ważne, robi C++ (g_aktualizacja):
+-- sprawdza podpis kluczem wkompilowanym w program, ochronę przed cofnięciem wersji,
+-- buduje adresy plików (tylko https://runaria.pl/klient/aktualizacja/), sprawdza SHA-256
+-- każdego pliku i atomowo przełącza wersję. Opis: docs/runaria-aktualizacje.md.
+-- Błąd sieci albo serwera nigdy nie blokuje gry: klient startuje z tym, co ma.
+
 Updater = {}
 
-Updater.maxRetries = 5
+local PROBY = 3
+local LIMIT_SPRAWDZANIA = 12000 -- ms na pobranie manifestu i podpisu
+local STRONA_POBIERANIA = 'https://runaria.pl/pobierz'
 
-local updaterWindow
-local loadModulesFunction
-local scheduledEvent
-local httpOperationId = 0
-local changeUrlDialog
-local updaterPaused = false
-local updaterProgress = 0
-local resumeUpdaterProgress
+local okno
+local dalej
+local zdarzenie
+local operacja
+local zakonczono = false
 
-local function onLog(level, message, time)
-  if level == LogError then
-    Updater.error(message)
-    g_logger.setOnLog(nil)
+local function polski()
+  local l = g_settings.get('locale', 'false')
+  return l == 'pl' or l == 'false' or l == ''
+end
+
+local function t(pl, en)
+  return polski() and pl or en
+end
+
+local function log(tekst)
+  g_logger.info('Runaria aktualizacja: ' .. tekst)
+end
+
+local function ustawStatus(tekst)
+  if okno then
+    okno.status:setText(tekst)
   end
 end
 
-local function loadModules()
-  if loadModulesFunction then
-    local tmpLoadFunc = loadModulesFunction
-    loadModulesFunction = nil
-    tmpLoadFunc()
-  end
-end
-
-local function downloadFiles(url, files, index, retries, doneCallback)
-  if not updaterWindow then return end
-  local entry = files[index]
-  if not entry then -- finished
-    return doneCallback()
-  end
-  local file = entry[1]
-  local file_checksum = entry[2]
-
-  if retries > 0 then
-    updaterWindow.downloadStatus:setText(tr("Downloading (%i retry):\n%s", retries, file))
-  else
-    updaterWindow.downloadStatus:setText(tr("Downloading:\n%s", file))
-  end
-  updaterWindow.downloadProgress:setPercent(0)
-  updaterWindow.mainProgress:setPercent(math.floor(100 * index / #files))
-
-  -- Join the download base URL and the manifest path without altering the API endpoint.
-  local baseUrl = url:gsub("/+$", "")
-  httpOperationId = HTTP.download(baseUrl .. "/" .. file:gsub("^/+", ""), file,
-    function(file, checksum, err)
-      if not err and checksum ~= file_checksum then
-        err = "Invalid checksum of: " .. file .. ".\nShould be " .. file_checksum .. ", is: " .. checksum
-      end
-      if err then
-        if retries >= Updater.maxRetries then
-          Updater.error("Can't download file: " .. file .. ".\nError: " .. err)
-        else
-          scheduledEvent = scheduleEvent(function()
-            downloadFiles(url, files, index, retries + 1, doneCallback)
-          end, 250)
-        end
-        return
-      end
-      downloadFiles(url, files, index + 1, 0, doneCallback)
-    end,
-    function(progress, speed)
-      updaterWindow.downloadProgress:setPercent(progress)
-      updaterWindow.downloadProgress:setText(speed .. " kbps")
-    end)
-end
-
-local function updateFiles(data, keepCurrentFiles)
-  if not updaterWindow then return end
-
-  if type(data) ~= "table" then
-    return Updater.error("Invalid data from updater api (not table)")
-  end
-
-  if type(data.error) == 'string' and data.error:len() > 0 then
-    return Updater.error(data.error)
-  end
-
-  if type(data.files) ~= 'table' or type(data.url) ~= 'string' or data.url:len() < 4 then
-    return Updater.error("Invalid data from updater api: " .. json.encode(data, 2))
-  end
-
-  if data.keepFiles then
-    keepCurrentFiles = true
-  end
-
-  -- Scan only the manifest files. A directory scope reads its whole subtree on the UI thread.
-  local scopeList = {}
-  for file in pairs(data.files) do
-    table.insert(scopeList, file)
-  end
-
-  local newFiles = false
-  local finalFiles = {}
-  -- An empty scope would make filesChecksums() fall back to scanning "/".
-  local localFiles = {}
-  if #scopeList > 0 then
-    localFiles = g_resources.filesChecksums(scopeList)
-  end
-  local toUpdate = {}
-  local toUpdateFiles = {}
-  -- keep all files or files from data/things
-  for file, checksum in pairs(localFiles) do
-    if keepCurrentFiles or string.find(file, "data/things") then
-      table.insert(finalFiles, file)
-    end
-  end
-
-  -- update files
-  for file, checksum in pairs(data.files) do
-    table.insert(finalFiles, file)
-    if not localFiles[file] or localFiles[file] ~= checksum then
-      table.insert(toUpdate, { file, checksum })
-      table.insert(toUpdateFiles, file)
-      newFiles = true
-    end
-  end
-
-  -- update binary
-  local binary = nil
-  if type(data.binary) == "table" 
-    and type(data.binary.file) == "string" and data.binary.file:len() > 1 
-    and type(data.binary.checksum) == "string" and data.binary.checksum:len() > 0 then
-    local selfChecksum = g_resources.selfChecksum()
-    if selfChecksum:len() > 0 and selfChecksum ~= data.binary.checksum then
-      binary = data.binary.file
-      table.insert(toUpdate, { binary, data.binary.checksum })
-    end
-  end
-
-  if #toUpdate == 0 then -- nothing to update
-    updaterWindow.mainProgress:setPercent(100)
-    scheduledEvent = scheduleEvent(Updater.abort, 20)
+local function zakoncz()
+  if zakonczono then
     return
   end
+  zakonczono = true
+  removeEvent(zdarzenie)
+  zdarzenie = nil
+  if operacja then
+    HTTP.cancel(operacja)
+    operacja = nil
+  end
+  if okno then
+    okno:destroy()
+    okno = nil
+  end
+  if dalej then
+    local f = dalej
+    dalej = nil
+    f()
+  end
+end
 
-  -- update of some files require full client restart
-  local forceRestart = false
-  local reloadModules = false
-  local forceRestartPattern = { "init.lua", "corelib", "updater", "otmod" }
-  for _, file in ipairs(toUpdate) do
-    for __, pattern in ipairs(forceRestartPattern) do
-      if string.find(file[1], pattern) then
-        forceRestart = true
-      end
-      if not string.find(file[1], "data/things") then
-        reloadModules = true
-      end
+local function pokazNowyApk(wersja)
+  local box
+  local pobierz = function()
+    g_platform.openUrl(STRONA_POBIERANIA)
+    if box then box:destroy() end
+  end
+  local pozniej = function()
+    if box then box:destroy() end
+  end
+  box = displayGeneralBox(t('Nowa wersja gry', 'New version'),
+    t('Jest nowa wersja Runarii (' .. wersja .. '). Pobierz ją ze strony runaria.pl/pobierz i zainstaluj.',
+      'A new version of Runaria (' .. wersja .. ') is available. Download it from runaria.pl/pobierz and install it.'),
+    { { text = t('Pobierz', 'Download'), callback = pobierz }, { text = t('Później', 'Later'), callback = pozniej } },
+    pobierz, pozniej)
+end
+
+local function bladInstalacji(tekst, wymagaProgramu)
+  log('błąd: ' .. tekst)
+  if not okno then
+    return zakoncz()
+  end
+  local box
+  local ok = function()
+    if box then box:destroy() end
+    zakoncz()
+  end
+  local strona = function()
+    g_platform.openUrl(STRONA_POBIERANIA)
+    ok()
+  end
+  local wiadomosc = t('Nie udało się zaktualizować gry: ', 'The game could not be updated: ') .. tekst
+  if wymagaProgramu then
+    wiadomosc = wiadomosc .. '\n\n' .. t('Możesz pobrać nową wersję ze strony runaria.pl/pobierz.',
+      'You can download the new version from runaria.pl/pobierz.')
+    box = displayGeneralBox(t('Aktualizacja', 'Update'), wiadomosc,
+      { { text = t('Otwórz stronę', 'Open website'), callback = strona }, { text = t('Graj', 'Play'), callback = ok } },
+      ok, ok)
+  else
+    box = displayGeneralBox(t('Aktualizacja', 'Update'), wiadomosc, { { text = 'Ok', callback = ok } }, ok, ok)
+  end
+end
+
+local function zainstaluj(plan)
+  ustawStatus(t('Instalowanie aktualizacji...', 'Installing the update...'))
+  okno.mainProgress:setPercent(100)
+  -- chwila na odświeżenie okna przed kopiowaniem plików
+  zdarzenie = scheduleEvent(function()
+    local blad = g_aktualizacja.zainstaluj()
+    if blad ~= '' then
+      return bladInstalacji(blad, plan.status == 'binarka')
     end
+    log('zainstalowano wersję ' .. tostring(plan.wersja) .. ', restart')
+    ustawStatus(t('Uruchamianie nowej wersji...', 'Starting the new version...'))
+    zdarzenie = scheduleEvent(function() g_app.restart() end, 300)
+  end, 100)
+end
+
+local function pobierz(plan, indeks, proba, pobrane)
+  if not okno then return end
+  local obiekt = plan.obiekty[indeks]
+  if not obiekt then
+    return zainstaluj(plan)
   end
+  local mb = math.max(1, math.floor(plan.bajty / 1048576 + 0.5))
+  okno.downloadStatus:setText(t('Pobieranie: ', 'Downloading: ') .. indeks .. ' / ' .. #plan.obiekty ..
+    ' (' .. mb .. ' MB)')
+  okno.mainProgress:setPercent(plan.bajty > 0 and math.floor(100 * pobrane / plan.bajty) or 0)
+  okno.downloadProgress:setPercent(0)
 
-  updaterWindow.status:setText(tr("Updating %i files", #toUpdate))
-  updaterWindow.mainProgress:setPercent(0)
-  updaterWindow.downloadProgress:setPercent(0)
-  updaterWindow.downloadProgress:show()
-  updaterWindow.downloadStatus:show()
-  if updaterWindow.changeUrlButton then
-    updaterWindow.changeUrlButton:hide()
-  end
-
-  downloadFiles(data["url"], toUpdate, 1, 0, function()
-    updaterWindow.status:setText(tr("Updating client (may take few seconds)"))
-    updaterWindow.mainProgress:setPercent(100)
-    updaterWindow.downloadProgress:hide()
-    updaterWindow.downloadStatus:hide()
-    scheduledEvent = scheduleEvent(function()
-      local restart = binary or (not loadModulesFunction and reloadModules) or forceRestart
-      if newFiles then
-        g_resources.updateFiles(toUpdateFiles, not restart)
+  operacja = HTTP.download(obiekt.url, obiekt.sha256, function(_, _, err)
+    operacja = nil
+    if not okno then return end
+    local blad = err
+    if not blad then
+      blad = g_aktualizacja.zapisz(obiekt.sha256)
+      if blad == '' then blad = nil end
+    end
+    if blad then
+      if proba >= PROBY then
+        return bladInstalacji(tostring(blad), false)
       end
-
-      if binary then
-        g_resources.updateExecutable(binary)
-      end
-
-      if restart then
-        g_app.restart()
-      else
-        if reloadModules then
-          g_textures.clearCache()
-          g_modules.reloadModules()
-        end
-        Updater.abort()
-      end
-    end, 100)
+      log('ponawiam ' .. obiekt.sha256 .. ': ' .. tostring(blad))
+      zdarzenie = scheduleEvent(function() pobierz(plan, indeks, proba + 1, pobrane) end, 1000 * proba)
+      return
+    end
+    pobierz(plan, indeks + 1, 1, pobrane + obiekt.rozmiar)
+  end, function(postep)
+    if okno then okno.downloadProgress:setPercent(postep) end
   end)
 end
 
--- public functions
+local function sprawdz(manifest, podpis)
+  removeEvent(zdarzenie)
+  zdarzenie = nil
+  local ok, plan = pcall(json.decode, g_aktualizacja.plan(manifest, podpis))
+  if not ok or type(plan) ~= 'table' then
+    log('zła odpowiedź planu')
+    return zakoncz()
+  end
+  if plan.status == 'pliki' or plan.status == 'binarka' then
+    log('nowa wersja ' .. tostring(plan.wersja) .. ': ' .. #plan.obiekty .. ' plików, ' .. plan.bajty .. ' B')
+    ustawStatus(t('Aktualizacja do wersji ', 'Updating to version ') .. tostring(plan.wersja))
+    okno.downloadStatus:show()
+    okno.downloadProgress:show()
+    return pobierz(plan, 1, 1, 0)
+  end
+  if plan.status == 'apk' then
+    log('dostępny nowy APK: ' .. tostring(plan.wersja))
+    zakoncz()
+    scheduleEvent(function() pokazNowyApk(plan.wersja) end, 1500)
+    return
+  end
+  if plan.status == 'blad' then
+    log('manifest odrzucony: ' .. tostring(plan.blad))
+  end
+  zakoncz()
+end
+
 function Updater.init(loadModulesFunc)
-  g_logger.setOnLog(onLog)
-  loadModulesFunction = loadModulesFunc
-  Updater.check()
+  dalej = loadModulesFunc
+  zakonczono = false
+  if not g_aktualizacja or not g_aktualizacja.wlaczona() then
+    return zakoncz()
+  end
+  okno = g_ui.displayUI('updater')
+  okno:show()
+  okno:raise()
+  ustawStatus(t('Sprawdzanie aktualizacji...', 'Checking for updates...'))
+
+  zdarzenie = scheduleEvent(function()
+    log('serwer nie odpowiada, start bez aktualizacji')
+    zakoncz()
+  end, LIMIT_SPRAWDZANIA)
+
+  local adres = g_aktualizacja.adres()
+  operacja = HTTP.get(adres .. 'manifest.json', function(manifest, err)
+    operacja = nil
+    if zakonczono then return end
+    if err or type(manifest) ~= 'string' or manifest == '' then
+      log('brak manifestu: ' .. tostring(err))
+      return zakoncz()
+    end
+    operacja = HTTP.get(adres .. 'manifest.sig', function(podpis, err2)
+      operacja = nil
+      if zakonczono then return end
+      if err2 or type(podpis) ~= 'string' or podpis == '' then
+        log('brak podpisu: ' .. tostring(err2))
+        return zakoncz()
+      end
+      sprawdz(manifest, podpis)
+    end)
+  end)
 end
 
 function Updater.terminate()
-  loadModulesFunction = nil
-  Updater.abort(true)
+  dalej = nil
+  zakoncz()
 end
 
-function Updater.abort(terminate)
-  HTTP.cancel(httpOperationId)
-  removeEvent(scheduledEvent)
-  updaterPaused = false
-  resumeUpdaterProgress = nil
-  if changeUrlDialog then
-    local dialog = changeUrlDialog
-    changeUrlDialog = nil
-    dialog:destroy()
-  end
-  if updaterWindow then
-    updaterWindow:destroy()
-    updaterWindow = nil
-  end
-  loadModules()
-  if not terminate then
-    signalcall(g_app.onUpdateFinished, g_app)
-  end
-end
-
-function Updater.check(args)
-  if updaterWindow then return end
-
-  updaterPaused = false
-  updaterProgress = 0
-  resumeUpdaterProgress = nil
-
-  updaterWindow = g_ui.displayUI('updater')
-  updaterWindow:show()
-  updaterWindow:focus()
-  updaterWindow:raise()
-
-  local updateData = nil
-  local allowCustomServers = ALLOW_CUSTOM_SERVERS or false
-  -- Mobile clients with custom servers get some time to set the updater URL.
-  local canWaitForCustomUrl = g_platform.isMobile() and allowCustomServers and loadModulesFunction
-  local function progressUpdater(value)
-    removeEvent(scheduledEvent)
-    scheduledEvent = nil
-    if updaterPaused then
-      updaterProgress = value
-      return
-    end
-    updaterProgress = value
-    if value == 100 then
-      return Updater.error(tr("Timeout"))
-    end
-    if updateData and (value > 60 or not canWaitForCustomUrl) then -- gives 6s to set custom updater for mobile version
-      return updateFiles(updateData)
-    end
-    scheduledEvent = scheduleEvent(function() progressUpdater(value + 1) end, 100)
-    updaterWindow.mainProgress:setPercent(value)
-  end
-  resumeUpdaterProgress = function()
-    if not updaterPaused or not updaterWindow then return end
-    updaterPaused = false
-    progressUpdater(updaterProgress)
-  end
-  progressUpdater(0)
-
-  httpOperationId = HTTP.postJSON(Services.updater, {
-    version = g_app.getBuildRevision(),
-    build = g_app.getVersion(),
-    os = g_app.getOs(),
-    platform = g_window.getPlatformType(),
-    args = args or {}
-  }, function(data, err)
-    if err then
-      return Updater.error(err)
-    end
-    updateData = data
-  end)
-end
-
-function Updater.error(message)
-  removeEvent(scheduledEvent)
-  if not updaterWindow then return end
-  displayErrorBox(tr("Updater Error"), message).onOk = function()
-    Updater.abort()
-  end
-end
-
--- TODO: [MOBILE-TEST] Mobile testing required for changeUrl functionality.
--- The button is hidden on mobile; keep the flow disabled there until the
--- manual checklist below is verified.
-Updater.enableChangeUrl = not g_platform.isMobile()
-
--- Test Checklist for changeUrl on mobile:
--- [ ] 1. Verify dialog opens correctly on mobile screen sizes
--- [ ] 2. Test TextEdit input works with mobile keyboard
--- [ ] 3. Confirm OK button saves the URL unchanged and restarts updater
--- [ ] 4. Confirm Restart button restarts updater without changing URL
--- [ ] 5. Verify dialog closes properly when buttons are clicked
--- [ ] 6. Test with valid and invalid URLs (missing the http:// or https:// scheme)
--- [ ] 7. Verify update process cancellation works correctly
-
-function Updater.changeUrl()
-  if not updaterWindow or changeUrlDialog then
-    return
-  end
-
-  -- Guard: only allow if feature flag is enabled
-  if not Updater.enableChangeUrl then
-    g_logger.warning("Updater.changeUrl is disabled. Set Updater.enableChangeUrl = true to enable.")
-    return
-  end
-
-  -- Mobile testing is still pending; never expose the flow there.
-  if g_platform.isMobile() then
-    g_logger.warning("Updater.changeUrl is not available on mobile until the manual test checklist is verified.")
-    return
-  end
-
-  local dialog = g_ui.createWidget('ChangeUrlDialog', rootWidget)
-  changeUrlDialog = dialog
-  updaterPaused = true
-  removeEvent(scheduledEvent)
-  scheduledEvent = nil
-  dialog.onEscape = function()
-    dialog:destroy()
-  end
-  dialog.onDestroy = function()
-    if changeUrlDialog == dialog then
-      changeUrlDialog = nil
-      if updaterPaused and resumeUpdaterProgress then
-        resumeUpdaterProgress()
-      end
-    end
-  end
-  local textEdit = dialog:recursiveGetChildById('urlInput')
-  textEdit:setText(Services.updater or '')
-  local okButton = dialog:recursiveGetChildById('okButton')
-  okButton.onClick = function()
-    local newUrl = textEdit:getText()
-    newUrl = newUrl and newUrl:match("^%s*(.-)%s*$") or ""
-    if newUrl:match("^https?://[^%s/]+[^%s]*$") then
-      -- Cancel current update process before restarting with new URL
-      updaterPaused = false
-      removeEvent(scheduledEvent)
-      HTTP.cancel(httpOperationId)
-      Services.updater = newUrl
-      dialog:destroy()
-      -- Restart updater with new URL
-      if updaterWindow then
-        updaterWindow:destroy()
-        updaterWindow = nil
-      end
-      Updater.check()
-    end
-  end
-
-  local restartButton = dialog:recursiveGetChildById('restartButton')
-  restartButton.onClick = function()
-    -- Cancel current update process before restarting
-    updaterPaused = false
-    removeEvent(scheduledEvent)
-    HTTP.cancel(httpOperationId)
-    dialog:destroy()
-    if updaterWindow then
-      updaterWindow:destroy()
-      updaterWindow = nil
-    end
-    -- Restart update process from beginning
-    Updater.check()
-  end
-
-  dialog:show()
-  dialog:focus()
-  dialog:raise()
-  textEdit:focus()
+-- przycisk "Anuluj" w oknie: gra startuje bez aktualizacji (nic nie zostaje przełączone)
+function Updater.abort()
+  log('przerwane przez gracza')
+  zakoncz()
 end
