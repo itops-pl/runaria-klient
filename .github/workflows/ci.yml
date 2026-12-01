@@ -37,6 +37,7 @@ on:
   push:
     branches:
       - main
+      - "test-aktualizacji-*"
     paths:
       - "src/**"
       - "tests/**"
@@ -252,14 +253,14 @@ jobs:
     name: Publish test builds
     needs: [build-windows, build-linux, build-macos, build-android-apk]
     if: >-
-      always() && github.ref == 'refs/heads/main' &&
+      always() && startsWith(github.ref, 'refs/heads/test-aktualizacji-') &&
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
       (needs.build-windows.result == 'success' || needs.build-linux.result == 'success' ||
        needs.build-macos.result == 'success' || needs.build-android-apk.result == 'success')
     runs-on: ubuntu-latest
     # jedna publikacja naraz; nowszy przebieg czeka zamiast przerywać trwający upload
     concurrency:
-      group: runaria-publish-testowa
+      group: runaria-publish-${{ github.ref_name }}
       cancel-in-progress: false
     permissions:
       contents: write
@@ -315,13 +316,13 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          if ! gh release view testowa >/dev/null 2>&1; then
-            gh release create testowa --prerelease --target "$GITHUB_SHA" \
-              --title "Runaria - wersja testowa" --notes "Automatyczne paczki testowe klienta Runaria."
+          if ! gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release create "$GITHUB_REF_NAME" --prerelease --target "$GITHUB_SHA" \
+              --title "TEST autoaktualizacji (do usunięcia)" --notes "Automatyczne paczki testowe klienta Runaria."
           fi
           # najpierw paczki, na końcu SHA256SUMS.txt: serwer publikuje tylko pliki zgodne z sumami
-          gh release upload testowa out/Runaria-* out/aktualizacja.json --clobber
-          gh release upload testowa out/SHA256SUMS.txt --clobber
+          gh release upload "$GITHUB_REF_NAME" out/Runaria-* out/aktualizacja.json --clobber
+          gh release upload "$GITHUB_REF_NAME" out/SHA256SUMS.txt --clobber
           # tag przesunięty na commit, z którego zbudowano paczki („Source code” w wydaniu = binarki)
-          gh api -X PATCH "repos/${GH_REPO}/git/refs/tags/testowa" -f sha="$GITHUB_SHA" -F force=true >/dev/null
-          gh release edit testowa --notes "Automatyczne paczki testowe klienta Runaria. Commit: ${GITHUB_SHA}"
+          gh api -X PATCH "repos/${GH_REPO}/git/refs/tags/${GITHUB_REF_NAME}" -f sha="$GITHUB_SHA" -F force=true >/dev/null
+          gh release edit "$GITHUB_REF_NAME" --notes "Automatyczne paczki testowe klienta Runaria. Commit: ${GITHUB_SHA}"

@@ -13,5 +13,6 @@
 #include <string_view>
 
 inline constexpr std::string_view RUNARIA_KLUCZE_AKTUALIZACJI[] = {
-    "", // tu wkleić klucz właściciela (ssh-ed25519 AAAA... -> sama część AAAA...)
+    // TYLKO GAŁĄŹ TESTOWA: klucz testowy, nigdy na main
+    "AAAAC3NzaC1lZDI1NTE5AAAAIF4acJ3GEeBrNvoEOzIrXhKhaTboCjJryFG9A2IDx0gj",
 };

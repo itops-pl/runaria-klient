@@ -40,7 +40,7 @@ namespace
     namespace fs = std::filesystem;
 
     // Adres jest wpisany na stałe: Lua i serwer nie mogą go zmienić.
-    constexpr const char* ADRES = "https://runaria.pl/klient/aktualizacja/";
+    constexpr const char* ADRES = "https://runaria.pl/klient/aktualizacja-test/"; // TYLKO GAŁĄŹ TESTOWA
 
     fs::path zUtf8(const std::string& s)
     {
