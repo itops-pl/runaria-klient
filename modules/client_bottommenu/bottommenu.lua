@@ -20,20 +20,9 @@ local monsterImage
 local bossOutfit
 local bossImage
 
-local CREATURE_BONUS_TEXT = "Today's boosted creature: %s\n\n\tBoosted creatures yield more experience\n points, carry more loot than usual\n and respawn at a faster rate."
-local BOSS_BONUS_TEXT = "Today's boosted boss: %s\n\n\tBoosted boss contain more loot and\n count more kills for your bosstiary."
-
-local default_info = {
-    -- hint 1
-    {
-        image = "images/randomhint",
-        Title = "Enabling Boosted Creature Panel",
-        description = "Boosted creatures panel requires configuring a webservice (init.lua) and preloading a client version by either setting one server in Servers_init (init.lua) or by altering entergame.lua.\n\nFor more hints, visit:\t\t https://github.com/mehah/otclient/wiki"
-    },
-
-    -- hint 2
-    -- {image = "image of label", Title = "title", description = "your hint here"},
-}
+-- Runaria: krótkie teksty do tłumaczenia (pl.lua)
+local CREATURE_BONUS_TEXT = "Today's boosted creature: %s. It gives more experience and loot and respawns faster."
+local BOSS_BONUS_TEXT = "Today's boosted boss: %s. It drops more loot and counts more kills for the bosstiary."
 
 function init()
     g_ui.importStyle('calendar')
@@ -58,31 +47,10 @@ function init()
     monsterOutfit = boostedWindow:recursiveGetChildById('creature')
     bossOutfit = boostedWindow:recursiveGetChildById('boss')
 
---  if not Services.status and default_info then
-    if default_info then
-        local scrollable = showOffWindow:recursiveGetChildById('contentsPanel')
-        local widget = g_ui.createWidget('ShowOffWidget', scrollable)
-        local description = widget:recursiveGetChildById('description')
-        local image = widget:recursiveGetChildById('image')
-
-        math.randomseed(os.time())
-        local randomIndex = math.random(1, #default_info)
-        local randomItem = default_info[randomIndex]
-        showOffWindow.title:setText(tr(randomItem.Title))
-        image:setImageSource(randomItem.image)
-        description:setText(tr(randomItem.description))
-        monsterOutfit:setVisible(false)
-        bossOutfit:setVisible(false)
-        widget:resize(widget:getWidth(), description:getHeight())
-
-        monsterImage = boostedWindow:recursiveGetChildById('monsterImage')
-        bossImage = boostedWindow:recursiveGetChildById('bossImage')
-
-        monsterImage:setImageSource("images/icon-questionmark")
-        monsterImage:setVisible(true)
-        bossImage:setImageSource("images/icon-questionmark")
-        bossImage:setVisible(true)
-    end
+    monsterImage = boostedWindow:recursiveGetChildById('monsterImage')
+    bossImage = boostedWindow:recursiveGetChildById('bossImage')
+    monsterOutfit:setVisible(false)
+    bossOutfit:setVisible(false)
     if g_game.isOnline() then
         hide()
     end
@@ -516,7 +484,7 @@ end
 local function applyToBoostedSlot(raceId, outfitWidget, imageWidget, fileName, tooltipText)
     -- check if raceId was provided in the JSON response
     if not raceId then
-        return
+        return false
     end
 
     -- fetch race data
@@ -526,7 +494,7 @@ local function applyToBoostedSlot(raceId, outfitWidget, imageWidget, fileName, t
     if raceData.raceId == 0 then
         local msg = string.format("[%s] Creature with race id %s was not found.", fileName,tostring(raceId))
         g_logger.warning(msg)
-        return
+        return false
     end
 
     -- apply to selected widget
@@ -535,6 +503,7 @@ local function applyToBoostedSlot(raceId, outfitWidget, imageWidget, fileName, t
     outfitWidget:setVisible(true)
     imageWidget:setVisible(false)
     outfitWidget:setTooltip(tr(tooltipText, raceData.name or "Unknown"))
+    return true
 end
 
 function setBoostedCreatureAndBoss(data)
@@ -549,8 +518,11 @@ function setBoostedCreatureAndBoss(data)
     -- before bosstiary was introduced, the webservice was sending creature race in 'raceid' field
     -- after bosstiary was added, it was changed to 'creatureraceid'
     -- this 'or' statement ensures backwards compatibility
-    applyToBoostedSlot(data.creatureraceid or data.raceid, monsterOutfit, monsterImage, fileName, CREATURE_BONUS_TEXT)
+    local hasCreature = applyToBoostedSlot(data.creatureraceid or data.raceid, monsterOutfit, monsterImage, fileName, CREATURE_BONUS_TEXT)
 
     -- boosted boss
-    applyToBoostedSlot(data.bossraceid, bossOutfit, bossImage, fileName, BOSS_BONUS_TEXT)
+    local hasBoss = applyToBoostedSlot(data.bossraceid, bossOutfit, bossImage, fileName, BOSS_BONUS_TEXT)
+
+    -- Runaria: panel widać dopiero, gdy jest co pokazać
+    boostedWindow:setVisible(hasCreature == true or hasBoss == true)
 end

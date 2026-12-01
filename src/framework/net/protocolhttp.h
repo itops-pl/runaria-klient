@@ -83,6 +83,15 @@ public:
 
     void clearDownloads() { m_downloads.clear(); }
 
+    // Runaria: zwalnia pobrany plik z pamięci (grafiki gry to ok. 220 MB w kilku tysiącach plików)
+    bool removeDownload(std::string path)
+    {
+        if (!path.empty() && path[0] == '/')
+            path = path.substr(1);
+        std::lock_guard<std::mutex> lock(m_mutex);
+        return m_downloads.erase(path) > 0;
+    }
+
     HttpResult_ptr getFile(std::string path)
     {
         if (!path.empty() && path[0] == '/')

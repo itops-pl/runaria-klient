@@ -53,6 +53,12 @@ public:
 
     void cancel();
 
+    // Runaria: zapytanie JSON (POST, HTTPS z weryfikacją certyfikatu) do endpointu statusu, np.
+    // {"type":"boostedcreature"}. Wynik trafia do Lua: EnterGame.onStatusResponse(requestId, status, body).
+    // Osobno od g_http (ix), bo ix nie wysyła treści POST przez TLS do naszego serwera i zapytanie wisi.
+    static void postJson(const std::string& host, const std::string& path, uint16_t port,
+                         const std::string& body, int requestId);
+
     enum Result : int { Success = 200, Error = -1 };
 
 private:

@@ -59,7 +59,8 @@ TopMenuPanel
     id: topLeftOnlinePlayers
     anchors.verticalCenter: parent.verticalCenter
     anchors.horizontalCenter: parent.horizontalCenter
-    size: 100 32
+    size: 160 32
+    visible: false
 
     Panel
       image-source: /images/icons/icon_players
@@ -69,7 +70,7 @@ TopMenuPanel
 
     Label
       id: topLeftOnlinePlayersLabel
-      !text: '- ' .. tr('players online')
+      text: ''
       anchors.left: prev.right
       margin-left: 5
       anchors.verticalCenter: prev.verticalCenter
@@ -81,6 +82,7 @@ TopMenuPanel
     anchors.left: parent.left
     margin-left: 10
     size: 110 32
+    visible: false
 
     UIWidget
       id: discordIcon
@@ -111,6 +113,7 @@ TopMenuPanel
     anchors.left: topLeftDiscord.right
     margin-left: 10
     size: 100 32
+    visible: false
 
     UIWidget
       id: youtubeIcon

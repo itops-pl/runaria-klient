@@ -104,15 +104,40 @@ bool decompressLzmaData(const std::string& input, std::string& output)
 {
     constexpr size_t maxDecompressedSize = 256u * 1024u * 1024u;
     lzma_stream stream = LZMA_STREAM_INIT;
-    lzma_ret ret = lzma_auto_decoder(&stream, UINT64_MAX, 0);
+    // Runaria: limit pamięci dekodera (słownik z nagłówka mógłby wymusić kilka GB)
+    constexpr uint64_t decoderMemoryLimit = 512ull * 1024ull * 1024ull;
+    lzma_ret ret = lzma_auto_decoder(&stream, decoderMemoryLimit, 0);
     if (ret != LZMA_OK) {
         g_logger.error("Unable to initialize LZMA decoder: {}", static_cast<int>(ret));
         return false;
     }
 
+    // Runaria: pliki .lzma z klienta Tibii mają przed danymi nagłówek CipSoft (zera, rozmiary), potem 5 bajtów
+    // właściwości LZMA i 8 bajtów rozmiaru SKOMPRESOWANEGO. liblzma odczytuje same zera jako pusty strumień,
+    // więc zamieniamy to na zwykły nagłówek LZMA-alone z nieznanym rozmiarem (strumień ma znacznik końca).
+    std::string cipInput;
+    const std::string* source = &input;
+    if (input.size() > 45 && input[0] == '\0') {
+        for (size_t offset = 1; offset <= 64 && offset + 13 <= input.size(); ++offset) {
+            if (static_cast<uint8_t>(input[offset]) >= 225)
+                continue;
+            uint64_t packedSize = 0;
+            for (size_t i = 0; i < 8; ++i)
+                packedSize |= static_cast<uint64_t>(static_cast<uint8_t>(input[offset + 5 + i])) << (8 * i);
+            if (packedSize != input.size() - offset - 13)
+                continue;
+            cipInput.reserve(input.size() - offset);
+            cipInput.append(input, offset, 5);
+            cipInput.append(8, static_cast<char>(0xFF));
+            cipInput.append(input, offset + 13, std::string::npos);
+            source = &cipInput;
+            break;
+        }
+    }
+
     std::array<uint8_t, 8192> buffer{};
-    stream.next_in = reinterpret_cast<const uint8_t*>(input.data());
-    stream.avail_in = input.size();
+    stream.next_in = reinterpret_cast<const uint8_t*>(source->data());
+    stream.avail_in = source->size();
 
     output.clear();
     do {
@@ -139,6 +164,10 @@ bool decompressLzmaData(const std::string& input, std::string& output)
     } while (ret != LZMA_STREAM_END);
 
     lzma_end(&stream);
+    if (output.empty() && !input.empty()) {
+        g_logger.error("LZMA decompression produced no data");
+        return false;
+    }
     return true;
 }
 

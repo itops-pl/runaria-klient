@@ -44,6 +44,23 @@ end
 local function load(version)
     local errorList = {}
 
+    -- Runaria: wersja 0 oznacza "brak wczytanych grafik" (np. przed pierwszym pobraniem), nie ładujemy Tibia.dat
+    if not version or version == 0 then
+        loaded = false
+        return
+    end
+
+    -- Runaria: grafiki jeszcze niepobrane, pobierze je moduł client_assets (bez okien błędów przy starcie)
+    local assets = modules.client_assets
+    if version >= 1281 and assets and assets.isEnabled and assets.isEnabled() and assets.isClientVersionInstalled and
+        not assets.isClientVersionInstalled(version) then
+        g_logger.info(string.format('[game_things] grafiki %d nie są jeszcze pobrane', version))
+        loaded = false
+        g_game.setClientVersion(0)
+        g_game.setProtocolVersion(0)
+        return
+    end
+
     if version >= 1281 and not g_game.getFeature(GameLoadSprInsteadProtobuf) then
         local filePath = resolvepath(string.format('/data/things/%d/', version))
         if not g_things.loadAppearances(filePath) then
@@ -95,11 +112,17 @@ local function load(version)
         return
     end
 
-    local messageBox = displayErrorBox(tr('Error'), table.concat(errorList, "\n"))
-    addEvent(function()
-        messageBox:raise()
-        messageBox:focus()
-    end)
+    g_logger.error('[game_things] ' .. table.concat(errorList, '; '))
+    if version >= 1281 and assets and assets.invalidateClientVersion and assets.isEnabled and assets.isEnabled() then
+        -- uszkodzone lub niepełne grafiki: przy następnym logowaniu zostaną naprawione (komunikat pokazuje logowanie)
+        assets.invalidateClientVersion(version)
+    else
+        local messageBox = displayErrorBox(tr('Error'), table.concat(errorList, "\n"))
+        addEvent(function()
+            messageBox:raise()
+            messageBox:focus()
+        end)
+    end
 
     g_game.setClientVersion(0)
     g_game.setProtocolVersion(0)

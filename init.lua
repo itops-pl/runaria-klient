@@ -7,6 +7,8 @@ Services = {
     --updater = "https://runaria.pl/klient/updater", --./updater (później)
     websites = "https://runaria.pl/account", --./client_entergame "Forgot password" i ./client_topmenu "konto"
     getCoinsUrl = "https://runaria.pl/shop", --./game_market
+    -- Runaria: liczba graczy online i potwór/boss dnia na ekranie logowania (ten sam endpoint co logowanie)
+    status = "https://play.runaria.pl/api/login", --./client_entergame -> client_topmenu, client_bottommenu
     -- Runaria: grafiki 15.25 tylko z runaria.pl (kopia sprawdzona hashami; skrypty/08-assety-klienta.sh w repo serwera).
     -- repository = false (nie nil), żeby nie było cichego przejścia na GitHub Releases.
     clientAssets = {
@@ -23,6 +25,12 @@ Services = {
         installPackagedFiles = false,
         -- ochrona: indeks z serwera nie może zmienić powyższych ustawień, hash manifestu przypięty w kliencie
         lockDescriptorSecurity = true,
+        -- zapis do katalogu użytkownika (g_resources.getWriteDir()), nie do katalogu programu:
+        -- Runaria.app na macOS i Program Files na Windows są tylko do odczytu
+        installInWorkDir = false,
+        -- pierwszy start: pobieranie bez pytania, z paskiem postępu, kilka plików naraz
+        autoDownload = true,
+        downloadConcurrency = 6,
         allowedUrlPrefix = "https://runaria.pl/klient/",
         pinnedManifestSha256 = { [1525] = "5b2caa3e5709858fc60d107a213efa129b3d3d26fa78e607b763bd6f03b5dfe7" }
     }, -- ./client_assets
@@ -86,8 +94,7 @@ g_app.hasUpdater = function()
     return (Services.updater and Services.updater ~= "" and g_modules.getModule("updater"))
 end
 
--- setup logger
-g_logger.setLogFile(g_resources.getWorkDir() .. g_app.getCompactName() .. '.log')
+-- setup logger: Runaria, plik logu ustawiany niżej, po utworzeniu katalogu użytkownika
 g_logger.info("Operating system: " .. g_platform.getOSName())
 
 -- print first terminal message
@@ -121,6 +128,11 @@ g_resources.addSearchPath(g_resources.getWorkDir() .. 'mods', true)
 
 -- setup directory for saving configurations
 g_resources.setupUserWriteDir(('%s/'):format(g_app.getCompactName()))
+
+-- Runaria: log w katalogu użytkownika (katalog programu bywa tylko do odczytu: macOS, Program Files)
+if g_resources.getWriteDir() ~= '' then
+    g_logger.setLogFile(g_resources.getWriteDir():gsub('[/\\]+$', '') .. '/' .. g_app.getCompactName() .. '.log')
+end
 
 -- search all packages
 g_resources.searchAndAddPackages('/', '.otpkg', true)

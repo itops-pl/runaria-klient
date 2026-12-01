@@ -604,6 +604,10 @@ bool Http::cancel(int id)
 
 #else
 std::shared_ptr<ix::HttpClient> g_ixHttpClient;
+// Runaria: osobne klienty do pobierania plików. Jeden asynchroniczny ix::HttpClient wykonuje żądania po kolei,
+// a grafiki gry to kilka tysięcy plików; kilka równoległych połączeń skraca pierwsze pobieranie wielokrotnie.
+constexpr size_t RUNARIA_DOWNLOAD_CLIENTS = 6;
+std::vector<std::shared_ptr<ix::HttpClient>> g_ixDownloadClients;
 
 void Http::init()
 {
@@ -618,6 +622,10 @@ void Http::init()
     // if a request came in after Http::terminate() reset the pointer.
     if (!g_ixHttpClient) {
         g_ixHttpClient = std::make_shared<ix::HttpClient>(true);
+    }
+    if (g_ixDownloadClients.empty()) {
+        for (size_t i = 0; i < RUNARIA_DOWNLOAD_CLIENTS; ++i)
+            g_ixDownloadClients.emplace_back(std::make_shared<ix::HttpClient>(true));
     }
     m_working.store(true);
 }
@@ -663,6 +671,7 @@ void Http::terminate()
     }
 
     g_ixHttpClient.reset();
+    g_ixDownloadClients.clear();
     ix::uninitNetSystem();
 }
 
@@ -896,7 +905,10 @@ int Http::download(const std::string& url, const std::string& path, int timeout)
         });
     };
 
-    if (!g_ixHttpClient->performRequest(request, callback)) {
+    const auto& downloadClient = g_ixDownloadClients.empty()
+        ? g_ixHttpClient
+        : g_ixDownloadClients[static_cast<size_t>(operationId) % g_ixDownloadClients.size()];
+    if (!downloadClient->performRequest(request, callback)) {
         const std::string error = "http_error::queue";
         std::string body;
         result->finished = true;

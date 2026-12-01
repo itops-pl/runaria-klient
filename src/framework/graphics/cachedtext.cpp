@@ -21,6 +21,7 @@
  */
 
 #include "cachedtext.h"
+#include <framework/stdext/string.h>
 
 #include "bitmapfont.h"
 #include "coordsbuffer.h"
@@ -75,10 +76,12 @@ void CachedText::setFont(const BitmapFontPtr& font)
 }
 void CachedText::setText(const std::string_view text)
 {
-    if (m_text == text)
+    std::string converted{ text };
+    stdext::ensure_cp1250(converted); // Runaria: polskie znaki z UTF-8 (np. teksty NPC)
+    if (m_text == converted)
         return;
 
-    m_text = text;
+    m_text = std::move(converted);
     update();
 }
 void CachedText::setAlign(const Fw::AlignmentFlag align)

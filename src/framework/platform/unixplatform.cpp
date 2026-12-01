@@ -24,6 +24,7 @@
 
 #include "platform.h"
 #include <cstring>
+#include <cstdlib>
 #include <fstream>
 #include <unistd.h>
 #include <framework/stdext/stdext.h>
@@ -33,8 +34,14 @@
 
 #ifdef ANDROID
 #include <errno.h>
+#include "androidmanager.h"
 #else
 #include <execinfo.h>
+#endif
+
+#if defined(__APPLE__)
+// Runaria: zdefiniowane w cocoawindow.mm (NSLocale), bez nagłówków CoreFoundation tutaj (kolizja Point/Rect)
+std::string runariaMacPreferredLanguage();
 #endif
 
 void Platform::init(std::vector<std::string>& args)
@@ -214,6 +221,22 @@ double Platform::getTotalSystemMemory()
 double Platform::getMemoryUsage()
 {
     return 0;
+}
+
+std::string Platform::getSystemLanguage()
+{
+#if defined(ANDROID)
+    return g_androidManager.getSystemLanguage();
+#elif defined(__APPLE__)
+    return runariaMacPreferredLanguage().substr(0, 2);
+#else
+    for (const char* name : { "LC_ALL", "LC_MESSAGES", "LANG" }) {
+        const char* value = std::getenv(name);
+        if (value && *value && std::strcmp(value, "C") != 0 && std::strcmp(value, "POSIX") != 0)
+            return std::string(value).substr(0, 2);
+    }
+    return "";
+#endif
 }
 
 std::string Platform::getOSName()

@@ -1,6 +1,6 @@
 Font
   name: verdana-11px-rounded-lowspace
-  texture: verdana-11px-rounded-lowspace
+  texture: verdana-11px-rounded-lowspace-pl
   height: 16
   glyph-size: 16 16
   y-offset: -2

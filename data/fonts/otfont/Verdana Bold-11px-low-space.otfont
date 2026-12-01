@@ -1,6 +1,6 @@
 Font
   name: Verdana Bold-11-px-lowspace
-  texture: Verdana Bold-11px
+  texture: Verdana Bold-11px-pl
   height: 14
   glyph-size: 22 15
   y-offset: -2

@@ -366,6 +366,58 @@ void LoginHttp::httpLogin(const std::string& host, const std::string& path,
 #endif
 }
 
+void LoginHttp::postJson(const std::string& host, const std::string& path, const uint16_t port,
+                         const std::string& body, const int requestId)
+{
+#ifndef __EMSCRIPTEN__
+    g_asyncDispatcher->detach_task([host, path, port, body, requestId] {
+        int status = -1;
+        std::string responseBody;
+        try {
+            httplib::SSLClient client(host, port);
+            std::string caBundle;
+            try {
+                caBundle = g_resources.readFileContents("/cacert.pem");
+            } catch (...) {
+                caBundle.clear();
+            }
+            if (!caBundle.empty()) {
+                client.load_ca_cert_store(caBundle.data(), caBundle.size());
+            } else {
+                client.set_ca_cert_path("./cacert.pem");
+            }
+            client.enable_server_certificate_verification(true);
+            client.enable_server_hostname_verification(true);
+            client.set_connection_timeout(10, 0);
+            client.set_read_timeout(10, 0);
+            client.set_write_timeout(10, 0);
+
+            const httplib::Headers headers = { {"User-Agent", "Mozilla/5.0"} };
+            if (auto response = client.Post(path, headers, body, "application/json")) {
+                status = response->status;
+                if (response->body.size() <= 64 * 1024)
+                    responseBody = response->body;
+            } else {
+                g_logger.debug("Status request to {} failed: {}", host, to_string(response.error()));
+            }
+        } catch (...) {
+            status = -1;
+        }
+        g_dispatcher.addEvent([requestId, status, responseBody] {
+            g_lua.callGlobalField("EnterGame", "onStatusResponse", requestId, status, responseBody);
+        });
+    });
+#else
+    (void)host;
+    (void)path;
+    (void)port;
+    (void)body;
+    g_dispatcher.addEvent([requestId] {
+        g_lua.callGlobalField("EnterGame", "onStatusResponse", requestId, -1, std::string());
+    });
+#endif
+}
+
 LoginHttp::HttpResponse LoginHttp::loginHttpsJson(const std::string& host,
                                                   const std::string& path,
                                                   const uint16_t port,

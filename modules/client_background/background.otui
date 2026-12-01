@@ -12,14 +12,13 @@ Panel
 
   UILabel
     id: clientVersionLabel
-    background-color: #00000099
     anchors.right: parent.right
     anchors.bottom: parent.bottom
-    text-align: center
+    margin-right: 8
+    margin-bottom: 6
+    text-align: right
     text-auto-resize: true
-    width: 120
-    padding: 2
-    color: #ffffff
+    color: #c0c0c0aa
     font: verdana-11px-monochrome
 
   UIParticles

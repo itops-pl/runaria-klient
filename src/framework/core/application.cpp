@@ -24,6 +24,9 @@
 
 #include "asyncdispatcher.h"
 #include <gitinfo.h>
+#if __has_include(<runaria_version.h>)
+#include <runaria_version.h>
+#endif
 
 #define ADD_QUOTES_HELPER(s) #s
 #define ADD_QUOTES(s) ADD_QUOTES_HELPER(s)
@@ -229,5 +232,12 @@ std::string Application::getBuildRevision()
     ss << std::fixed << std::setprecision(3) << (static_cast<float>(GIT_COMMITS) / 1000);
     return ss.str();
 }
-std::string Application::getVersion() { return ADD_QUOTES(GIT_VERSION); }
+std::string Application::getVersion()
+{
+#ifdef RUNARIA_VERSION
+    return RUNARIA_VERSION;
+#else
+    return ADD_QUOTES(GIT_VERSION);
+#endif
+}
 std::string Application::getBuildCommit() { return ADD_QUOTES(GIT_BRANCH); }

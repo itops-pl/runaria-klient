@@ -39,6 +39,7 @@
 #include <framework/core/filestream.h>
 #include <framework/core/logger.h>
 #include <framework/core/resourcemanager.h>
+#include <framework/stdext/string.h>
 
 #ifdef max
 #undef max
@@ -231,7 +232,7 @@ BitmapFontPtr TTFLoader::load(const std::string &file, int fontSize,
     }
 
     for (int i = firstGlyph; i <= lastGlyph; ++i) {
-      if (FT_Load_Char(face, i, FT_LOAD_DEFAULT)) {
+      if (!stdext::cp1250_to_unicode(static_cast<uint8_t>(i)) || FT_Load_Char(face, stdext::cp1250_to_unicode(static_cast<uint8_t>(i)), FT_LOAD_DEFAULT)) { // Runaria: glify w układzie cp1250
         continue;
       }
 
@@ -311,7 +312,7 @@ BitmapFontPtr TTFLoader::load(const std::string &file, int fontSize,
         continue;
       }
 
-      if (FT_Load_Char(face, i, FT_LOAD_DEFAULT)) {
+      if (!stdext::cp1250_to_unicode(static_cast<uint8_t>(i)) || FT_Load_Char(face, stdext::cp1250_to_unicode(static_cast<uint8_t>(i)), FT_LOAD_DEFAULT)) { // Runaria: glify w układzie cp1250
         continue;
       }
 

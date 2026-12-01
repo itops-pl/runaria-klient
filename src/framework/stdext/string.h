@@ -58,6 +58,17 @@ namespace stdext
     [[nodiscard]] std::string utf8_to_latin1(std::string_view src);
     [[nodiscard]] std::string latin1_to_utf8(std::string_view src);
 
+    // Runaria: tekst w kliencie jest rysowany czcionkami w stronie kodowej Windows-1250 (polskie znaki).
+    // Zwraca znak Unicode dla bajtu cp1250 (0 dla nieużywanych pozycji).
+    [[nodiscard]] uint32_t cp1250_to_unicode(uint8_t c);
+    // Zamienia tekst UTF-8 na cp1250. Zwraca false (out bez zmian), gdy tekst nie wymaga zamiany:
+    // sam ASCII, niepoprawny UTF-8 albo bajty, które tylko przypadkiem tworzą UTF-8 (tekst już w cp1250).
+    bool utf8_to_cp1250(std::string_view src, std::string& out);
+    // Zamiana UTF-8 -> cp1250 w miejscu, jeśli potrzebna.
+    void ensure_cp1250(std::string& text);
+    // Wielkie litery dla tekstu w cp1250 (ASCII i polskie znaki).
+    void cp1250_toupper(std::string& text);
+
 #ifdef WIN32
     [[nodiscard]] std::wstring utf8_to_utf16(std::string_view src);
     [[nodiscard]] std::string utf16_to_utf8(std::wstring_view src);

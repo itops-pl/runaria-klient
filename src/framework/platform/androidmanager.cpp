@@ -22,6 +22,7 @@
 #ifdef ANDROID
 
 #include "androidmanager.h"
+#include <android/configuration.h>
 #include <fstream>
 #include <filesystem>
 #include <system_error>
@@ -40,6 +41,16 @@ AndroidManager::~AndroidManager() {
             m_androidManagerJObject = nullptr;
         }
     }
+}
+
+std::string AndroidManager::getSystemLanguage() {
+    if (!m_app || !m_app->config)
+        return "";
+    char language[2] = {};
+    AConfiguration_getLanguage(m_app->config, language);
+    if (!language[0])
+        return "";
+    return std::string(language, language[1] ? 2 : 1);
 }
 
 void AndroidManager::setAndroidApp(android_app* app) {

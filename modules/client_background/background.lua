@@ -11,10 +11,8 @@ function init()
     background:lower()
 
     clientVersionLabel = background:getChildById('clientVersionLabel')
-    clientVersionLabel:setText(g_app.getName() .. ' ' .. g_app.getVersion() .. '\n' .. 'Rev  ' ..
-                                   g_app.getBuildRevision() .. ' (' .. g_app.getBuildCommit() .. ')\n' .. 'Built on ' ..
-                                   g_app.getBuildDate() .. '\n' .. g_app.getBuildCompiler() .. ' - ' ..
-                                   g_app.getBuildArch())
+    -- Runaria: tylko nazwa i numer wersji z CI (szczegóły kompilacji są w logu)
+    clientVersionLabel:setText(g_app.getName() .. ' ' .. g_app.getVersion())
 
     if not g_game.isOnline() then
         addEvent(function()

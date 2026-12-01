@@ -1,6 +1,6 @@
 Font
   name: verdana-cap-bold
-  texture: verdana-cap-bold
+  texture: verdana-cap-bold-pl
   height: 12
   glyph-size: 13 13
   space-width: 4

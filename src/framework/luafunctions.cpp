@@ -131,6 +131,7 @@ void Application::registerLuaFunctions()
     g_lua.bindSingletonFunction("g_platform", "getTotalSystemMemory", &Platform::getTotalSystemMemory, &g_platform);
     g_lua.bindSingletonFunction("g_platform", "getMemoryUsage", &Platform::getMemoryUsage, &g_platform);
     g_lua.bindSingletonFunction("g_platform", "getOSName", &Platform::getOSName, &g_platform);
+    g_lua.bindSingletonFunction("g_platform", "getSystemLanguage", &Platform::getSystemLanguage, &g_platform);
     g_lua.bindSingletonFunction("g_platform", "getFileModificationTime", &Platform::getFileModificationTime, &g_platform);
     g_lua.bindSingletonFunction("g_platform", "getDevice", &Platform::getDevice, &g_platform);
     g_lua.bindSingletonFunction("g_platform", "getDeviceShortName", &Platform::getDeviceShortName, &g_platform);
@@ -211,6 +212,7 @@ void Application::registerLuaFunctions()
     g_lua.registerClass<LoginHttp>();
     g_lua.bindClassStaticFunction<LoginHttp>("create", [] { return std::make_shared<LoginHttp>(); });
     g_lua.bindClassMemberFunction<LoginHttp>("httpLogin", &LoginHttp::httpLogin);
+    g_lua.bindClassStaticFunction<LoginHttp>("postJson", &LoginHttp::postJson);
 
     // Http
     g_lua.registerSingletonClass("g_http");
@@ -224,6 +226,7 @@ void Application::registerLuaFunctions()
     g_lua.bindSingletonFunction("g_http", "wsSend", &Http::wsSend, &g_http);
     g_lua.bindSingletonFunction("g_http", "wsClose", &Http::wsClose, &g_http);
     g_lua.bindSingletonFunction("g_http", "cancel", &Http::cancel, &g_http);
+    g_lua.bindSingletonFunction("g_http", "removeDownload", &Http::removeDownload, &g_http);
 
     // ModuleManager
     g_lua.registerSingletonClass("g_modules");

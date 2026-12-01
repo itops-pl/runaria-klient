@@ -823,3 +823,15 @@ void CocoaWindow::handleTextInput(const std::string& text)
 }
 
 #endif
+
+// Runaria: język systemu (np. "pl-PL") dla Platform::getSystemLanguage w unixplatform.cpp
+std::string runariaMacPreferredLanguage()
+{
+    @autoreleasepool {
+        NSString* language = [[NSLocale preferredLanguages] firstObject];
+        if (!language)
+            return std::string();
+        const char* utf8 = [language UTF8String];
+        return utf8 ? std::string(utf8) : std::string();
+    }
+}

@@ -268,6 +268,15 @@ double Platform::getMemoryUsage()
 #define PRODUCT_SB_SOLUTION_SERVER                  0x00000032
 #endif
 
+std::string Platform::getSystemLanguage()
+{
+    wchar_t buffer[16] = {};
+    const LCID lcid = MAKELCID(GetUserDefaultUILanguage(), SORT_DEFAULT);
+    if (GetLocaleInfoW(lcid, LOCALE_SISO639LANGNAME, buffer, 16) <= 0)
+        return "";
+    return stdext::utf16_to_utf8(buffer);
+}
+
 std::string Platform::getOSName()
 {
     using PGNSI = void(WINAPI*)(LPSYSTEM_INFO);

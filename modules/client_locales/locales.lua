@@ -4,6 +4,27 @@ dofile 'neededtranslations'
 local defaultLocaleName = 'en'
 local installedLocales
 local currentLocale
+-- Runaria: tylko polski i angielski
+local allowedLocaleNames = { en = true, pl = true }
+
+-- język systemu (Windows, macOS, Android: przez C++, Linux: zmienne LANG/LC_*)
+local function detectSystemLocale()
+    local language = ''
+    if g_platform.getSystemLanguage then
+        local ok, value = pcall(g_platform.getSystemLanguage)
+        if ok and type(value) == 'string' then
+            language = value
+        end
+    end
+    if language == '' and os and os.getenv then
+        language = os.getenv('LC_ALL') or os.getenv('LC_MESSAGES') or os.getenv('LANG') or ''
+    end
+    language = language:lower():sub(1, 2)
+    if installedLocales[language] then
+        return language
+    end
+    return defaultLocaleName
+end
 
 function sendLocale(localeName)
     local protocolGame = g_game.getProtocolGame()
@@ -71,20 +92,12 @@ function init()
 
     installLocales('/locales')
 
+    -- Runaria: bez okna wyboru języka przy pierwszym starcie, język z systemu (zmiana w Opcjach)
     local userLocaleName = g_settings.get('locale', 'false')
-    if userLocaleName ~= 'false' and setLocale(userLocaleName) then
+    if userLocaleName ~= 'false' and installedLocales[userLocaleName] and setLocale(userLocaleName) then
         pdebug('Using configured locale: ' .. userLocaleName)
     else
-        setLocale(defaultLocaleName)
-        if g_app.hasUpdater() then
-            connect(g_app, {
-                onUpdateFinished = createWindow,
-            })
-        else
-            connect(g_app, {
-                onRun = createWindow,
-            })
-        end
+        setLocale(detectSystemLocale())
     end
 
     ProtocolGame.registerExtendedOpcode(ExtendedIds.Locale, onExtendedLocales)
@@ -138,6 +151,9 @@ function installLocale(locale)
     end
 
     if _G.allowedLocales and not _G.allowedLocales[locale.name] then
+        return
+    end
+    if not allowedLocaleNames[locale.name] then
         return
     end
 

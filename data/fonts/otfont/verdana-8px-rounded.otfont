@@ -1,6 +1,6 @@
 Font
   name: verdana-8px-rounded
-  texture: verdana-8px-rounded_cp1252
+  texture: verdana-8px-rounded_cp1252-pl
   height: 12
   glyph-size: 14 14
   y-offset: -2

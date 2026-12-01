@@ -34,6 +34,8 @@ EnterGameWindow
     !text: tr('Acc Name:') 
     anchors.left: parent.left
     anchors.top: parent.top
+    text-auto-resize: false
+    width: 58
 
     opacity: 0.8
 
@@ -44,6 +46,8 @@ EnterGameWindow
     anchors.left: emailLabel.left
     anchors.top: emailLabel.bottom
     margin-top: 10
+    text-auto-resize: false
+    width: 58
     opacity: 0.8
 
   HiddenTextQtToggleEdit

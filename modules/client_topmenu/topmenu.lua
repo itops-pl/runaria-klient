@@ -56,6 +56,8 @@ local function addButton(id, description, icon, callback, panel, toggle, front)
         button:setIcon(resolvepath(icon, 3))
     else
         button:setText(description)
+        -- Runaria: przycisk szeroki na cały napis (wcześniej "Manage Account" był ucięty)
+        button:setWidth(math.max(button:getWidth(), button:getTextSize().width + 20))
     end
     button.onMouseRelease = function(widget, mousePos, mouseButton)
         if widget:containsPoint(mousePos) and mouseButton ~= MouseMidButton then
@@ -121,7 +123,7 @@ function init()
       }
     })
     if Services.websites and not managerAccountsButton then
-        managerAccountsButton = modules.client_topmenu.addTopRightRegularButton('hotkeysButton', tr('Manage Account'),
+        managerAccountsButton = modules.client_topmenu.addTopRightRegularButton('hotkeysButton', tr('My account'),
             nil, openManagerAccounts)
     end
     if g_platform.isMobile() then
@@ -346,17 +348,25 @@ function setFpsVisible(enable)
 end
 
 function setPlayersOnline(value)
-    topLeftOnlinePlayersLabel:setText(value .. " " .. tr('players online'))
+    -- Runaria: licznik tylko gdy serwer podał liczbę większą od zera
+    value = tonumber(value)
+    local panel = topMenu:recursiveGetChildById('topLeftOnlinePlayers')
+    if not value or value <= 0 then
+        panel:setVisible(false)
+        return
+    end
+    panel:setVisible(true)
+    topLeftOnlinePlayersLabel:setText(tr('Players online: %d', value))
 end
 function setDiscordStreams(value)
-    topLeftDiscordStreamersLabel:setText(value)
+    topLeftDiscordStreamersLabel:setText(tostring(value or '-'))
 end
 
 function setYoutubeStreams(value)
-    topLeftYoutubeStreamersLabel:setText(value)
+    topLeftYoutubeStreamersLabel:setText(tostring(value or '-'))
 end
 function setYoutubeViewers(value)
-    topLeftYoutubeViewersLabel:setText(value)
+    topLeftYoutubeViewersLabel:setText(tostring(value or '-'))
 end
 
 function setLinkYoutube(value)

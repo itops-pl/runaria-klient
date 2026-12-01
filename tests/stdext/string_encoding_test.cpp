@@ -109,4 +109,37 @@ namespace {
     }
 #endif
 
+    // Runaria: polskie znaki rysowane czcionkami w układzie Windows-1250
+    TEST(StringEncoding, Utf8ToCp1250Polish)
+    {
+        std::string out;
+        ASSERT_TRUE(stdext::utf8_to_cp1250("B\xC5\x82\xC4\x85""d", out)); // "Błąd"
+        EXPECT_EQ(out, "B\xB3\xB9""d");
+        ASSERT_TRUE(stdext::utf8_to_cp1250("\xC5\xBB\xC3\x93\xC5\x81\xC4\x86", out)); // "ŻÓŁĆ"
+        EXPECT_EQ(out, "\xAF\xD3\xA3\xC6");
+    }
+
+    TEST(StringEncoding, Utf8ToCp1250KeepsAsciiAndCp1250)
+    {
+        std::string out = "unchanged";
+        EXPECT_FALSE(stdext::utf8_to_cp1250("plain ascii", out));
+        EXPECT_EQ(out, "unchanged");
+        // tekst już w cp1250 ("WSPÓŁ") wygląda jak poprawny UTF-8, ale nie daje znaków z cp1250
+        EXPECT_FALSE(stdext::utf8_to_cp1250("WSP\xD3\xA3", out));
+        EXPECT_FALSE(stdext::utf8_to_cp1250("\xB3\xB9", out));
+    }
+
+    TEST(StringEncoding, Cp1250ToUpperPolish)
+    {
+        std::string text = "\xB3\xB9\xBF\x9C\x9F\xE6\xEA\xF1\xF3" "abc"; // łążśźćęńó
+        stdext::cp1250_toupper(text);
+        EXPECT_EQ(text, "\xA3\xA5\xAF\x8C\x8F\xC6\xCA\xD1\xD3""ABC");
+    }
+
+    TEST(StringEncoding, Cp1250ToUnicode)
+    {
+        EXPECT_EQ(stdext::cp1250_to_unicode(0xB9), 0x0105u);
+        EXPECT_EQ(stdext::cp1250_to_unicode('A'), static_cast<uint32_t>('A'));
+        EXPECT_EQ(stdext::cp1250_to_unicode(0x81), 0u);
+    }
 }

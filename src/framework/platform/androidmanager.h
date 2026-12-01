@@ -52,6 +52,9 @@ public:
 
     float getScreenDensity();
 
+    // Runaria: język systemu (np. "pl") do wyboru języka klienta przy pierwszym starcie
+    std::string getSystemLanguage();
+
     void attachToAppMainThread();
 private:
     JNIEnv* getJNIEnv();

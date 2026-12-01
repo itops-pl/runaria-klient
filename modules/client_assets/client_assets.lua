@@ -19,7 +19,10 @@ local DEFAULT_CONFIG = {
   installPackagedFiles = true,
   packagedFilesDestination = '',
   packagedFilesRequired = false,
-  installInWorkDir = true
+  installInWorkDir = true,
+  -- Runaria: pobieranie bez pytania (pierwszy start) i kilka plików naraz
+  autoDownload = false,
+  downloadConcurrency = 1
 }
 
 local activeDownload
@@ -234,16 +237,16 @@ local function userFacingError(message)
   end
 
   message = tostring(message)
-  if message:find('SHA%-256') or #message > 180 then
-    return 'Unable to download client assets.\nSee the console for full details.\n' .. shortenText(message, 120)
+  if message == tr('Download canceled.') then
+    return message
   end
-
-  return message
+  -- Runaria: szczegóły techniczne tylko w logu, gracz dostaje zrozumiały komunikat
+  return tr('Could not download the game graphics. Check your internet connection and try again.')
 end
 
 local function createDownloadWindow()
   local initialText = tr('Preparing download...') .. '\n0%'
-  local window = displayCancelBox(tr('Downloading Assets'), initialText)
+  local window = displayCancelBox(tr('Game graphics'), initialText)
   local width = DOWNLOAD_WINDOW_WIDTH
   if rootWidget then
     width = math.min(width, math.max(280, rootWidget:getWidth() - 40))
@@ -251,6 +254,13 @@ local function createDownloadWindow()
 
   window:setWidth(width)
   window:setHeight(DOWNLOAD_WINDOW_HEIGHT)
+  -- Runaria: pod oknem logowania, żeby można było wpisać dane w trakcie pobierania
+  if rootWidget then
+    window:breakAnchors()
+    window:addAnchor(AnchorHorizontalCenter, 'parent', AnchorHorizontalCenter)
+    window:addAnchor(AnchorBottom, 'parent', AnchorBottom)
+    window:setMarginBottom(math.max(20, math.floor(rootWidget:getHeight() / 2 - 290)))
+  end
 
   window.content:setTextWrap(true)
   window.content:setWidth(width - DOWNLOAD_TEXT_MARGIN)
@@ -342,12 +352,22 @@ local function joinPhysicalPath(base, path)
   return base .. '/' .. path
 end
 
-local function physicalInstallPath(path)
-  return joinPhysicalPath(g_resources.getWorkDir(), path)
-end
-
 local function shouldInstallInWorkDir(config)
   return config and config.installInWorkDir ~= false
+end
+
+-- Runaria: domyślnie grafiki trafiają do katalogu zapisu użytkownika (g_resources.getWriteDir()), bo katalog
+-- programu bywa tylko do odczytu (macOS: podpisany Runaria.app, Windows: Program Files). Katalog zapisu
+-- jest w ścieżce wyszukiwania PhysFS, więc /data/things/<wersja>/ czyta się z niego tak samo.
+local function installRoot()
+  if shouldInstallInWorkDir(cloneConfig()) then
+    return g_resources.getWorkDir()
+  end
+  return g_resources.getWriteDir()
+end
+
+local function physicalInstallPath(path)
+  return joinPhysicalPath(installRoot(), path)
 end
 
 local function writeInstallFile(config, path, contents)
@@ -440,9 +460,12 @@ end
 
 local hasInstalledModernClientFiles = hasModernClientFiles
 
-local function markClientVersionInstalled(config, version)
+local function markClientVersionInstalled(config, version, manifestSha256)
   local markerPath = completeMarkerPath(version)
   local contents = string.format('client=%d\n', version)
+  if manifestSha256 and manifestSha256 ~= '' then
+    contents = contents .. string.format('manifest=%s\n', manifestSha256)
+  end
   if shouldInstallInWorkDir(config) and g_resources.writeFileContentsToWorkDir then
     return g_resources.writeFileContentsToWorkDir(markerPath, contents)
   end
@@ -532,6 +555,10 @@ local function normalizeDescriptor(config, version, descriptor)
     if pinned then
       descriptor.manifestSha256 = pinned
       descriptor.manifestSha256Url = nil
+    else
+      -- bez przypiętego hasha nie ufamy manifestowi z serwera (hash z indeksu nie jest uwierzytelniony)
+      g_logger.error('[client_assets] brak przypiętego hasha manifestu dla wersji ' .. tostring(version))
+      return nil
     end
     local prefix = config.allowedUrlPrefix
     if prefix then
@@ -663,7 +690,11 @@ local function renderDownloadStatus(status, percent, detail)
   activeDownload.window.content:setWidth(width - DOWNLOAD_TEXT_MARGIN)
   if percent then
     percent = clampPercent(percent)
-    activeDownload.window.content:setText(string.format('%s\n%d%%', status, percent))
+    if detail and detail ~= '' then
+      activeDownload.window.content:setText(string.format('%s\n%d%%  (%s)', status, percent, detail))
+    else
+      activeDownload.window.content:setText(string.format('%s\n%d%%', status, percent))
+    end
   elseif detail and detail ~= '' then
     activeDownload.window.content:setText(status .. '\n' .. detail)
   else
@@ -763,7 +794,7 @@ local function logArchiveHeartbeat(message)
 end
 
 local function finishDownload(ok, message)
-  local callback = activeDownload and activeDownload.callback
+  local callbacks = activeDownload and activeDownload.callbacks or {}
   if ok then
     logInfo(message or 'Asset download finished.')
   elseif message then
@@ -774,7 +805,7 @@ local function finishDownload(ok, message)
     activeDownload.window:destroy()
   end
   activeDownload = nil
-  if callback then
+  for _, callback in ipairs(callbacks) do
     callback(ok, ok and message or userFacingError(message))
   end
 end
@@ -785,6 +816,10 @@ local function cancelDownload()
     if activeDownload.operationId then
       HTTP.cancel(activeDownload.operationId)
     end
+    for operationId in pairs(activeDownload.operations or {}) do
+      HTTP.cancel(operationId)
+    end
+    activeDownload.operations = {}
     activeDownload.window = nil
   end
   finishDownload(false, tr('Download canceled.'))
@@ -816,13 +851,21 @@ local function verifyInstalledSha256(destinationPath, expectedSha256, deleteOnMi
   end
 
   local actualSha256
-  if g_resources.fileSha256InWorkDir then
+  if g_resources.fileSha256InWorkDir and shouldInstallInWorkDir(cloneConfig()) then
     actualSha256 = g_resources.fileSha256InWorkDir(destinationPath)
   else
     actualSha256 = g_resources.fileSha256('/' .. destinationPath)
   end
   if actualSha256 ~= expectedSha256 then
-    if deleteOnMismatch ~= false then
+    -- Runaria: w trybie katalogu zapisu kasujemy tylko plik z katalogu zapisu. Jeśli ścieżka wskazuje
+    -- kopię w katalogu programu (stara instalacja), usunięcie skasowałoby właśnie zapisany, poprawny plik.
+    local realDir = tostring(g_resources.getRealDir('/' .. destinationPath) or ''):gsub('\\', '/'):gsub('/+$', '')
+    local writeDir = tostring(g_resources.getWriteDir() or ''):gsub('\\', '/'):gsub('/+$', '')
+    local inWriteDir = shouldInstallInWorkDir(cloneConfig()) or realDir == writeDir
+    if not inWriteDir then
+      logWarning(string.format('%s resolves to %s (program directory copy); not deleting.', destinationPath, realDir))
+    end
+    if deleteOnMismatch ~= false and inWriteDir then
       g_resources.deleteFile('/' .. destinationPath)
     end
     return false, string.format('Invalid installed SHA-256 for %s. Expected %s, got %s.', destinationPath, expectedSha256, actualSha256)
@@ -985,124 +1028,244 @@ local function buildManifestDownload(entry, descriptor, selectedEntry, usePacked
   }
 end
 
-local function installManifestEntries(config, descriptor, files, index, installed, total, callback)
-  if activeDownload and activeDownload.canceled then
-    return callback(false, tr('Download canceled.'))
+local function releaseDownload(path)
+  -- Runaria: pobrany plik siedzi w pamięci do końca sesji; zwalniamy go od razu po zapisie na dysk.
+  if path and g_http and g_http.removeDownload then
+    g_http.removeDownload(path)
   end
+end
 
-  local entry = files[index]
-  if not entry then
-    return callback(true, string.format('Installed %d assets.', installed))
+local function trackOperation(operationId)
+  if activeDownload and operationId then
+    activeDownload.operations = activeDownload.operations or {}
+    activeDownload.operations[operationId] = true
   end
+end
 
-  local selectedEntry = shouldInstallManifestEntry(entry, descriptor.version, descriptor)
-  if not selectedEntry then
-    return installManifestEntries(config, descriptor, files, index + 1, installed, total, callback)
+local function untrackOperation(operationId)
+  if activeDownload and activeDownload.operations and operationId then
+    activeDownload.operations[operationId] = nil
   end
+end
 
-  local preferPacked = descriptor.preferPackedManifestUrls
-  if preferPacked == nil then
-    preferPacked = config.preferPackedManifestUrls
-  end
-  local directDownload = buildManifestDownload(entry, descriptor, selectedEntry, preferPacked)
-  local fallbackDownload
-  if config.allowRawFallbackHashMismatch ~= false and not directDownload.extractArchive and not isLzmaPath(directDownload.sourcePath) then
-    directDownload.allowHashMismatch = true
-    directDownload.allowHashMismatchReason = 'allowRawFallbackHashMismatch is enabled'
-  end
-  if entry.url then
-    fallbackDownload = buildManifestDownload(entry, descriptor, selectedEntry, not preferPacked)
-    if fallbackDownload.sourcePath == directDownload.sourcePath then
-      fallbackDownload = nil
-    elseif config.allowRawFallbackHashMismatch ~= false and not isArchivePath(fallbackDownload.sourcePath) and not isLzmaPath(fallbackDownload.sourcePath) then
-      fallbackDownload.allowHashMismatch = true
-      fallbackDownload.allowHashMismatchReason = 'allowRawFallbackHashMismatch is enabled'
+local function formatMegabytes(bytes)
+  return string.format('%d', math.floor((tonumber(bytes) or 0) / 1000000 + 0.5))
+end
+
+-- Runaria: pliki z manifestu pobierane równolegle (downloadConcurrency), postęp liczony w bajtach.
+local function installManifestEntries(config, descriptor, files, callback)
+  local jobs = {}
+  local totalBytes = 0
+  for index, entry in ipairs(files) do
+    local selectedEntry = shouldInstallManifestEntry(entry, descriptor.version, descriptor)
+    if selectedEntry then
+      local size = math.max(tonumber(entry.packedsize) or tonumber(entry.unpackedsize) or 1, 1)
+      jobs[#jobs + 1] = { index = index, entry = entry, selectedEntry = selectedEntry, size = size, progress = 0 }
+      totalBytes = totalBytes + size
     end
   end
-  if directDownload.expectedFileSha256 and g_resources.fileSha256('/' .. directDownload.destinationPath) == directDownload.expectedFileSha256 then
-    return installManifestEntries(config, descriptor, files, index + 1, installed, total, callback)
+
+  local concurrency = math.max(1, math.min(16, math.floor(tonumber(config.downloadConcurrency) or 1)))
+  local state = { nextJob = 1, running = 0, installed = 0, doneBytes = 0, finished = false, lastRender = 0 }
+  local statusText = tr('Downloading game graphics (only on first start)')
+
+  local function renderProgress(force)
+    local now = g_clock.millis()
+    if not force and now - state.lastRender < 200 then
+      return
+    end
+    state.lastRender = now
+    local bytes = state.doneBytes
+    for job in pairs(state.inflightJobs or {}) do
+      bytes = bytes + job.size * (job.progress or 0) / 100
+    end
+    local percent = clampPercent(bytes * 100 / math.max(totalBytes, 1))
+    setDownloadProgress(statusText, percent, string.format('%s / %s MB', formatMegabytes(bytes), formatMegabytes(totalBytes)))
+  end
+  state.inflightJobs = {}
+
+  local function finishAll(ok, message)
+    if state.finished then
+      return
+    end
+    state.finished = true
+    if not ok and activeDownload and activeDownload.operations then
+      for operationId in pairs(activeDownload.operations) do
+        HTTP.cancel(operationId)
+      end
+      activeDownload.operations = {}
+    end
+    callback(ok, message)
   end
 
-  local function downloadEntry(downloadInfo, nextFallback, retriesLeft)
-    local fileName = string.format('asset-downloads/%d/%04d-%s', descriptor.version, index, g_resources.getFileName(downloadInfo.sourcePath))
-    setDownloadProgress(string.format('Downloading assets for client %s', versionLabel(descriptor.version)), overallProgress(index, total, 0))
-
-    activeDownload.operationId = httpDownload(config, downloadInfo.url, fileName, function(path, checksum, err)
-      if not activeDownload then
-        return
+  local function processJob(job, done)
+    local entry = job.entry
+    local selectedEntry = job.selectedEntry
+    local preferPacked = descriptor.preferPackedManifestUrls
+    if preferPacked == nil then
+      preferPacked = config.preferPackedManifestUrls
+    end
+    local directDownload = buildManifestDownload(entry, descriptor, selectedEntry, preferPacked)
+    local fallbackDownload
+    if config.allowRawFallbackHashMismatch ~= false and not directDownload.extractArchive and not isLzmaPath(directDownload.sourcePath) then
+      directDownload.allowHashMismatch = true
+      directDownload.allowHashMismatchReason = 'allowRawFallbackHashMismatch is enabled'
+    end
+    if entry.url then
+      fallbackDownload = buildManifestDownload(entry, descriptor, selectedEntry, not preferPacked)
+      if fallbackDownload.sourcePath == directDownload.sourcePath then
+        fallbackDownload = nil
+      elseif config.allowRawFallbackHashMismatch ~= false and not isArchivePath(fallbackDownload.sourcePath) and not isLzmaPath(fallbackDownload.sourcePath) then
+        fallbackDownload.allowHashMismatch = true
+        fallbackDownload.allowHashMismatchReason = 'allowRawFallbackHashMismatch is enabled'
       end
-
-      activeDownload.operationId = nil
-
-      if activeDownload.canceled then
-        return callback(false, tr('Download canceled.'))
-      end
-
-      if err then
-        if retriesLeft > 0 then
-          return downloadEntry(downloadInfo, nextFallback, retriesLeft - 1)
+    end
+    -- Runaria: każdy plik tylko spod allowedUrlPrefix i tylko z hashem z (przypiętego) manifestu
+    if config.lockDescriptorSecurity then
+      local prefix = config.allowedUrlPrefix
+      for _, info in ipairs({ directDownload, fallbackDownload }) do
+        if prefix and info and not startsWith(info.url, prefix) then
+          return done(false, 'Asset URL outside of allowed prefix: ' .. tostring(info.url))
         end
-        if nextFallback then
-          if config.allowMissingPackedRawFallback ~= false and isNotFoundError(err) and isPackedToRawFallback(downloadInfo, nextFallback) then
-            nextFallback.allowHashMismatch = true
-            nextFallback.allowHashMismatchReason = 'the packed asset is missing and allowMissingPackedRawFallback is enabled'
+      end
+    end
+    if config.strictManifestSha256 and not (entry.packedhash or entry.unpackedhash) then
+      return done(false, 'Asset without hash in manifest: ' .. tostring(selectedEntry.sourcePath))
+    end
+
+    -- plik już jest i ma poprawny hash (np. po przerwanym pobieraniu albo przy nowym manifeście)
+    if directDownload.expectedFileSha256 and g_resources.fileSha256('/' .. directDownload.destinationPath) == directDownload.expectedFileSha256 then
+      return done(true, true)
+    end
+
+    local function downloadEntry(downloadInfo, nextFallback, retriesLeft)
+      local fileName = string.format('asset-downloads/%d/%04d-%s', descriptor.version, job.index, g_resources.getFileName(downloadInfo.sourcePath))
+      job.progress = 0
+
+      local operationId
+      operationId = httpDownload(config, downloadInfo.url, fileName, function(path, checksum, err)
+        untrackOperation(operationId)
+        if not activeDownload or state.finished then
+          releaseDownload(path)
+          return
+        end
+
+        if activeDownload.canceled then
+          releaseDownload(path)
+          return done(false, tr('Download canceled.'))
+        end
+
+        if err then
+          releaseDownload(path)
+          if retriesLeft > 0 then
+            return downloadEntry(downloadInfo, nextFallback, retriesLeft - 1)
           end
-          logWarning(string.format('Download failed for %s: %s. Trying %s.', downloadInfo.sourcePath, err, nextFallback.sourcePath))
-          return downloadEntry(nextFallback, nil, config.retries or 0)
-        end
-        return callback(false, err)
-      end
-
-      local ok, hashError = verifyDownloadedSha256(path, downloadInfo.expectedDownloadSha256)
-      if not ok then
-        if nextFallback then
-          if config.allowMissingPackedRawFallback ~= false and isMissingPackedHashError(hashError) and isPackedToRawFallback(downloadInfo, nextFallback) then
-            nextFallback.allowHashMismatch = true
-            nextFallback.allowHashMismatchReason = 'the packed asset is missing and allowMissingPackedRawFallback is enabled'
+          if nextFallback then
+            if config.allowMissingPackedRawFallback ~= false and isNotFoundError(err) and isPackedToRawFallback(downloadInfo, nextFallback) then
+              nextFallback.allowHashMismatch = true
+              nextFallback.allowHashMismatchReason = 'the packed asset is missing and allowMissingPackedRawFallback is enabled'
+            end
+            logWarning(string.format('Download failed for %s: %s. Trying %s.', downloadInfo.sourcePath, err, nextFallback.sourcePath))
+            return downloadEntry(nextFallback, nil, config.retries or 0)
           end
-          logWarning(hashError .. ' Trying ' .. nextFallback.sourcePath .. '.')
-          return downloadEntry(nextFallback, nil, config.retries or 0)
+          return done(false, string.format('%s: %s', downloadInfo.sourcePath, tostring(err)))
         end
-        if downloadInfo.allowHashMismatch and not hashError:find(HTTP_NOT_FOUND_SHA256, 1, true) then
-          logWarning(hashError .. ' Continuing because ' .. (downloadInfo.allowHashMismatchReason or 'allowRawFallbackHashMismatch is enabled') .. '.')
-          ok = true
+
+        local ok, hashError = verifyDownloadedSha256(path, downloadInfo.expectedDownloadSha256)
+        if not ok then
+          if nextFallback then
+            releaseDownload(path)
+            if config.allowMissingPackedRawFallback ~= false and isMissingPackedHashError(hashError) and isPackedToRawFallback(downloadInfo, nextFallback) then
+              nextFallback.allowHashMismatch = true
+              nextFallback.allowHashMismatchReason = 'the packed asset is missing and allowMissingPackedRawFallback is enabled'
+            end
+            logWarning(hashError .. ' Trying ' .. nextFallback.sourcePath .. '.')
+            return downloadEntry(nextFallback, nil, config.retries or 0)
+          end
+          if downloadInfo.allowHashMismatch and not hashError:find(HTTP_NOT_FOUND_SHA256, 1, true) then
+            logWarning(hashError .. ' Continuing because ' .. (downloadInfo.allowHashMismatchReason or 'allowRawFallbackHashMismatch is enabled') .. '.')
+            ok = true
+          else
+            releaseDownload(path)
+            return done(false, hashError)
+          end
+        end
+
+        if downloadInfo.extractArchive then
+          ok, hashError = installDownloadedArchive(
+            config,
+            path,
+            downloadInfo.destinationPath,
+            downloadInfo.archiveEntryPrefix,
+            downloadInfo.stripArchivePrefix,
+            downloadInfo.extractedFilePath,
+            downloadInfo.expectedFileSha256
+          )
         else
-          return callback(false, hashError)
+          ok, hashError = installDownloadedFile(config, path, downloadInfo.destinationPath, downloadInfo.decompressLzma, downloadInfo.expectedFileSha256, downloadInfo.allowHashMismatch, downloadInfo.allowHashMismatchReason)
         end
-      end
-
-      if not ok then
-        return callback(false, hashError)
-      end
-
-      if downloadInfo.extractArchive then
-        ok, hashError = installDownloadedArchive(
-          config,
-          path,
-          downloadInfo.destinationPath,
-          downloadInfo.archiveEntryPrefix,
-          downloadInfo.stripArchivePrefix,
-          downloadInfo.extractedFilePath,
-          downloadInfo.expectedFileSha256
-        )
-      else
-        ok, hashError = installDownloadedFile(config, path, downloadInfo.destinationPath, downloadInfo.decompressLzma, downloadInfo.expectedFileSha256, downloadInfo.allowHashMismatch, downloadInfo.allowHashMismatchReason)
-      end
-      if not ok then
-        if nextFallback then
-          logWarning(hashError .. ' Trying ' .. nextFallback.sourcePath .. '.')
-          return downloadEntry(nextFallback, nil, config.retries or 0)
+        releaseDownload(path)
+        if not ok then
+          if nextFallback then
+            logWarning(hashError .. ' Trying ' .. nextFallback.sourcePath .. '.')
+            return downloadEntry(nextFallback, nil, config.retries or 0)
+          end
+          return done(false, hashError)
         end
-        return callback(false, hashError)
-      end
 
-      return installManifestEntries(config, descriptor, files, index + 1, installed + 1, total, callback)
-    end, function(progress, speed)
-      setDownloadProgress(string.format('Downloading assets for client %s', versionLabel(descriptor.version)), overallProgress(index, total, progress))
-    end)
+        return done(true, false)
+      end, function(progress, speed)
+        job.progress = math.max(0, math.min(100, tonumber(progress) or 0))
+        renderProgress(false)
+      end)
+      trackOperation(operationId)
+    end
+
+    downloadEntry(directDownload, fallbackDownload, config.retries or 0)
   end
 
-  downloadEntry(directDownload, fallbackDownload, config.retries or 0)
+  local startJobs
+  startJobs = function()
+    if state.finished then
+      return
+    end
+    if not activeDownload or activeDownload.canceled then
+      return finishAll(false, tr('Download canceled.'))
+    end
+
+    -- najwyżej "concurrency" nowych plików na jedno wywołanie, żeby sprawdzanie gotowych plików nie zamrażało okna
+    local started = 0
+    while state.running < concurrency and state.nextJob <= #jobs and started < concurrency do
+      local job = jobs[state.nextJob]
+      state.nextJob = state.nextJob + 1
+      state.running = state.running + 1
+      state.inflightJobs[job] = true
+      started = started + 1
+      processJob(job, function(ok, message)
+        state.running = state.running - 1
+        state.inflightJobs[job] = nil
+        if state.finished then
+          return
+        end
+        if not ok then
+          return finishAll(false, message)
+        end
+        state.installed = state.installed + 1
+        state.doneBytes = state.doneBytes + job.size
+        renderProgress(state.nextJob > #jobs and state.running == 0)
+        if state.nextJob > #jobs and state.running == 0 then
+          return finishAll(true, string.format('Installed %d assets.', state.installed))
+        end
+        addEvent(startJobs)
+      end)
+    end
+  end
+
+  if #jobs == 0 then
+    return callback(true, 'Installed 0 assets.')
+  end
+  renderProgress(true)
+  startJobs()
 end
 
 local function fetchManifestSha256(config, descriptor, callback)
@@ -1128,7 +1291,7 @@ local function installFromManifest(config, descriptor, callback)
     return callback(false, 'No asset manifest URL configured.')
   end
 
-  setDownloadProgress(string.format('Fetching assets manifest for client %s', versionLabel(descriptor.version)), 0)
+  setDownloadProgress(tr('Preparing download...'), 0)
   activeDownload.operationId = httpGet(config, descriptor.manifestUrl, function(data, err)
     if not activeDownload then
       return
@@ -1162,7 +1325,8 @@ local function installFromManifest(config, descriptor, callback)
         return callback(false, writeHashError)
       end
 
-      installManifestEntries(config, descriptor, manifest.files, 1, 0, #manifest.files, callback)
+      activeDownload.manifestSha256 = actualSha256
+      installManifestEntries(config, descriptor, manifest.files, callback)
     end)
   end)
 end
@@ -1496,6 +1660,23 @@ function isEnabled()
   return cloneConfig().enabled ~= false
 end
 
+function isDownloading(version)
+  return activeDownload ~= nil and (version == nil or activeDownload.version == tonumber(version))
+end
+
+-- Runaria: wywoływane, gdy grafiki nie dały się wczytać. Usunięcie znacznika powoduje, że przy następnym
+-- logowaniu moduł sprawdzi hashe i pobierze tylko brakujące lub uszkodzone pliki.
+function invalidateClientVersion(version)
+  version = tonumber(version)
+  if not version then
+    return
+  end
+  local markerPath = completeMarkerPath(version)
+  if g_resources.fileExists('/' .. markerPath) then
+    g_resources.deleteFile('/' .. markerPath)
+  end
+end
+
 function isClientVersionInstalled(version)
   version = tonumber(version)
   if not version then
@@ -1503,7 +1684,25 @@ function isClientVersionInstalled(version)
   end
 
   if version >= 1281 then
-    return hasInstalledModernClientFiles(version)
+    if not hasInstalledModernClientFiles(version) then
+      return false
+    end
+    -- Runaria: znacznik zapisany po pobraniu wszystkich plików, z hashem manifestu. Przerwane pobieranie
+    -- albo nowy manifest (inny przypięty hash w init.lua) oznacza doinstalowanie brakujących plików.
+    local config = cloneConfig()
+    if config.enabled == false then
+      return true
+    end
+    local markerPath = completeMarkerPath(version)
+    if not installFileExists(markerPath) then
+      return false
+    end
+    local pinned = type(config.pinnedManifestSha256) == 'table' and config.pinnedManifestSha256[version]
+    if pinned then
+      local ok, marker = pcall(readInstallFile, markerPath)
+      return ok and type(marker) == 'string' and marker:find('manifest=' .. pinned, 1, true) ~= nil
+    end
+    return true
   end
 
   return g_resources.fileExists(string.format('/data/things/%d/Tibia.dat', version)) and
@@ -1535,6 +1734,15 @@ function ensureClientVersion(version, callback)
   end
 
   if activeDownload then
+    if activeDownload.version == version then
+      -- Runaria: logowanie w trakcie automatycznego pobierania czeka na jego koniec
+      table.insert(activeDownload.callbacks, callback)
+      if activeDownload.window then
+        activeDownload.window:show()
+        activeDownload.window:raise()
+      end
+      return
+    end
     return callback(false, 'Another asset download is already running.')
   end
 
@@ -1553,7 +1761,8 @@ function ensureClientVersion(version, callback)
 
     activeDownload = {
       version = version,
-      callback = callback,
+      callbacks = { callback },
+      operations = {},
       canceled = false
     }
 
@@ -1578,19 +1787,14 @@ function ensureClientVersion(version, callback)
         end
 
         local markerPath = completeMarkerPath(version)
-        if not installFileExists(markerPath) then
-          markClientVersionInstalled(config, version)
-          if not installFileExists(markerPath) then
-            logWarning('Assets were downloaded but the install marker could not be written.')
-          end
+        if not markClientVersionInstalled(config, version, activeDownload and activeDownload.manifestSha256) or
+            not installFileExists(markerPath) then
+          logWarning('Assets were downloaded but the install marker could not be written.')
         end
 
         logInfo(string.format('Client %s installed at: %s.', versionLabel(version), physicalInstallPath(string.format('data/things/%d', version))))
         if config.installSounds ~= false then
           logInfo(string.format('Client %s sounds installed at: %s.', versionLabel(version), physicalInstallPath(string.format('data/sounds/%d', version))))
-        end
-        if config.installArchiveExtras ~= false then
-          logInfo(string.format('Client %s extra files installed at: %s.', versionLabel(version), physicalInstallPath('bin')))
         end
 
         finishDownload(true)
@@ -1607,8 +1811,28 @@ function ensureClientVersion(version, callback)
     callback(false, tr('Assets are required for this client version.'))
   end
 
+  if config.autoDownload then
+    return startDownload()
+  end
+
   promptBox = displayGeneralBox(tr('Missing Assets'), message, {
     { text = tr('Download'), callback = startDownload },
     { text = tr('Cancel'), callback = cancelPrompt }
   }, startDownload, cancelPrompt)
 end
+
+-- Runaria: katalog data/ w katalogu zapisu też w ścieżce wyszukiwania (na końcu, więc nie nadpisze plików
+-- klienta). Dźwięki gry odwołują się do /sounds/<wersja>/..., a pobrane pliki leżą w <katalog zapisu>/data/sounds.
+local function mountWriteDirData()
+  if shouldInstallInWorkDir(cloneConfig()) then
+    return
+  end
+  local writeDir = tostring(g_resources.getWriteDir() or ''):gsub('[/\\]+$', '')
+  if writeDir == '' then
+    return
+  end
+  g_resources.makeDir('/data')
+  g_resources.addSearchPath(writeDir .. '/data', false)
+end
+
+mountWriteDirData()

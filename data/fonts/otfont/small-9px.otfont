@@ -1,6 +1,6 @@
 Font
   name: small-9px
-  texture: small-9px
+  texture: small-9px-pl
   height: 9
   glyph-size: 9 9
   space-width: 3

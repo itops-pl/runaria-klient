@@ -126,6 +126,25 @@ add_definitions(-DCLIENT)
 add_definitions(-DNOMINMAX)
 add_definitions(${FRAMEWORK_DEFINITIONS})
 add_definitions(-D"VERSION=${VERSION}")
+
+# Runaria: numer wersji klienta z CI (GitHub Actions: GITHUB_RUN_NUMBER), lokalnie 1.0.0.
+# Osobny nagłówek zamiast -D, żeby przy każdym buildzie przebudowywał się tylko application.cpp.
+if(DEFINED ENV{GITHUB_RUN_NUMBER} AND NOT "$ENV{GITHUB_RUN_NUMBER}" STREQUAL "")
+  set(RUNARIA_VERSION "1.0.$ENV{GITHUB_RUN_NUMBER}")
+else()
+  set(RUNARIA_VERSION "1.0.0")
+endif()
+message(STATUS "Runaria version: ${RUNARIA_VERSION}")
+set(RUNARIA_VERSION_HEADER "${CMAKE_CURRENT_BINARY_DIR}/runaria/runaria_version.h")
+set(RUNARIA_VERSION_CONTENT "#pragma once\n#define RUNARIA_VERSION \"${RUNARIA_VERSION}\"\n")
+set(RUNARIA_VERSION_OLD "")
+if(EXISTS "${RUNARIA_VERSION_HEADER}")
+  file(READ "${RUNARIA_VERSION_HEADER}" RUNARIA_VERSION_OLD)
+endif()
+if(NOT "${RUNARIA_VERSION_OLD}" STREQUAL "${RUNARIA_VERSION_CONTENT}")
+  file(WRITE "${RUNARIA_VERSION_HEADER}" "${RUNARIA_VERSION_CONTENT}")
+endif()
+include_directories("${CMAKE_CURRENT_BINARY_DIR}/runaria")
 # === Build options ===
 message(STATUS "Build type: " ${CMAKE_BUILD_TYPE})
 add_definitions(-D"BUILD_TYPE=\\\"${CMAKE_BUILD_TYPE}\\\"")
@@ -562,6 +581,7 @@ elseif(UNIX AND NOT ANDROID AND NOT WASM)
 endif()
 
 add_library(otclient_core STATIC ${SOURCE_FILES})
+target_include_directories(otclient_core PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/runaria") # Runaria: runaria_version.h
 
 target_link_libraries(otclient_core PRIVATE unofficial::inih::inireader)
 

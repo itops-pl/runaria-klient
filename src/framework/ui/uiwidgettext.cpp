@@ -412,8 +412,9 @@ void UIWidget::onFontChange(const std::string_view font) { callLuaField("onFontC
 void UIWidget::setText(const std::string_view text, const bool dontFireLuaCall)
 {
     std::string _text{ text.data() };
+    stdext::ensure_cp1250(_text); // Runaria: polskie znaki z UTF-8
     if (hasProp(PropTextOnlyUpperCase))
-        stdext::toupper(_text);
+        stdext::cp1250_toupper(_text);
 
     if (m_text == _text && m_textColors.empty())
         return;
@@ -451,6 +452,7 @@ void UIWidget::setColoredText(const std::string_view coloredText, bool dontFireL
     static const std::regex expEvent(R"(\[text-event\](.*?)\[/text-event\])");
 
     std::string _text{ coloredText.data() };
+    stdext::ensure_cp1250(_text); // Runaria: polskie znaki z UTF-8
     std::string text;
     text.reserve(coloredText.size());
 
@@ -549,7 +551,7 @@ void UIWidget::setColoredText(const std::string_view coloredText, bool dontFireL
     }
 
     if (hasProp(PropTextOnlyUpperCase))
-        stdext::toupper(text);
+        stdext::cp1250_toupper(text);
 
     std::string oldText = m_text;
     m_text = std::move(text);

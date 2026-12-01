@@ -146,14 +146,96 @@ end
 
 local function updateLabelText()
     if enterGame:getChildById('clientComboBox') and tonumber(enterGame:getChildById('clientComboBox'):getText()) > 1080 then
-        enterGame:setText("Journey Onwards")
-        enterGame:getChildById('emailLabel'):setText("Email:")
-        enterGame:getChildById('rememberEmailBox'):setText("Remember Email:")
+        enterGame:setText(tr('Log in'))
+        enterGame:getChildById('emailLabel'):setText(tr('Email:'))
+        enterGame:getChildById('rememberEmailBox'):setText(tr('Remember email'))
     else
-        enterGame:setText("Enter Game")
-        enterGame:getChildById('emailLabel'):setText("Acc Name:")
-        enterGame:getChildById('rememberEmailBox'):setText("Remember password:")
+        enterGame:setText(tr('Enter Game'))
+        enterGame:getChildById('emailLabel'):setText(tr('Account name:'))
+        enterGame:getChildById('rememberEmailBox'):setText(tr('Remember password'))
     end
+end
+
+-- Runaria: grafiki gry (15.25) pobiera moduł client_assets z runaria.pl. Przy pierwszym starcie pobieranie
+-- rusza samo, a logowanie w trakcie pobierania czeka na jego koniec.
+local pendingLogin = false
+
+local function assetsManaged(clientVersion)
+    local assets = modules.client_assets
+    return clientVersion and clientVersion >= 1281 and assets and assets.isEnabled and assets.isEnabled() and
+        assets.isClientVersionInstalled and assets.ensureClientVersion
+end
+
+local function assetsReady(clientVersion)
+    if not assetsManaged(clientVersion) then
+        return true
+    end
+    return modules.client_assets.isClientVersionInstalled(clientVersion)
+end
+
+-- wczytuje grafiki z wyprzedzeniem (bottommenu potrzebuje strojów do "Boosted")
+local function preloadThings(clientVersion)
+    if not clientVersion or g_game.isOnline() or not assetsReady(clientVersion) then
+        return
+    end
+    g_game.setClientVersion(clientVersion)
+    g_game.setProtocolVersion(g_game.getClientProtocolVersion(clientVersion))
+end
+
+function EnterGame.downloadAssets(clientVersion, loginAfter)
+    if loginAfter then
+        pendingLogin = true
+        EnterGame.hide()
+    end
+    if not assetsManaged(clientVersion) or assetsReady(clientVersion) then
+        return
+    end
+    if modules.client_assets.isDownloading and modules.client_assets.isDownloading(clientVersion) then
+        return
+    end
+
+    modules.client_assets.ensureClientVersion(clientVersion, function(success, message)
+        if success then
+            preloadThings(clientVersion)
+            if Services and Services.status and g_modules.getModule('client_bottommenu'):isLoaded() then
+                EnterGame.postShowCreatureBoost()
+            end
+            if pendingLogin then
+                pendingLogin = false
+                EnterGame.doLogin()
+            else
+                EnterGame.show()
+            end
+            return
+        end
+
+        pendingLogin = false
+        if message == tr('Download canceled.') then
+            EnterGame.show()
+            return
+        end
+
+        local box
+        local function retry()
+            if box then
+                box:destroy()
+                box = nil
+            end
+            EnterGame.show()
+            EnterGame.downloadAssets(clientVersion, false)
+        end
+        local function close()
+            if box then
+                box:destroy()
+                box = nil
+            end
+            EnterGame.show()
+        end
+        box = displayGeneralBox(tr('Game graphics'), message or tr('Could not download the game graphics. Check your internet connection and try again.'), {
+            { text = tr('Try again'), callback = retry },
+            { text = tr('Close'), callback = close }
+        }, retry, close)
+    end)
 end
 
 local function loadServerListModule()
@@ -327,6 +409,13 @@ end
 function EnterGame.firstShow()
     EnterGame.show()
 
+    local startVersion = tonumber(clientBox and clientBox:getText())
+    if not assetsReady(startVersion) then
+        addEvent(function()
+            EnterGame.downloadAssets(startVersion, false)
+        end)
+    end
+
     local host = g_settings.get('host')
     local servers = g_settings.getNode('ServerList') or {}
     local serverData = servers[host] or {}
@@ -345,7 +434,8 @@ function EnterGame.firstShow()
     if Services and Services.status then
         if g_modules.getModule("client_bottommenu"):isLoaded()  then
             EnterGame.postCacheInfo()
-            EnterGame.postEventScheduler()
+            -- Runaria: kalendarz wydarzeń ukryty (serwer go nie prowadzi)
+            -- EnterGame.postEventScheduler()
             -- EnterGame.postShowOff() -- myacc/znote no send login.php
             EnterGame.postShowCreatureBoost()
         end
@@ -392,6 +482,44 @@ function EnterGame.terminate()
     EnterGame = nil
 end
 
+-- Runaria: zapytania o status (gracze online, potwór dnia) przez LoginHttp.postJson (httplib, HTTPS
+-- z weryfikacją certyfikatu, Content-Type: application/json). g_http (ix) nie wysyła treści POST przez TLS.
+local statusCallbacks = {}
+local statusRequestId = 0
+
+function EnterGame.onStatusResponse(requestId, status, body)
+    local callback = statusCallbacks[requestId]
+    statusCallbacks[requestId] = nil
+    if not callback then
+        return
+    end
+    if status ~= 200 then
+        return callback(nil, 'HTTP ' .. tostring(status))
+    end
+    callback(body, nil)
+end
+
+local function postStatus(requestType, callback)
+    local url = Services and Services.status
+    if type(url) ~= 'string' then
+        return
+    end
+    local host, path = url:match('^https://([^/]+)(/.*)$')
+    if host and LoginHttp and LoginHttp.postJson then
+        local port = 443
+        local hostOnly, hostPort = host:match('^(.-):(%d+)$')
+        if hostOnly then
+            host, port = hostOnly, tonumber(hostPort)
+        end
+        statusRequestId = statusRequestId + 1
+        statusCallbacks[statusRequestId] = callback
+        LoginHttp.postJson(host, path, port, json.encode({ type = requestType }), statusRequestId)
+        return
+    end
+    -- tabela zamiast json.encode, żeby poszło z Content-Type: application/json (serwer odrzuca inne)
+    HTTP.post(url, { type = requestType }, callback, false)
+end
+
 local function reportRequestWarning(requestType, msg, errorCode)
     g_logger.warning(("[Webscraping - %s] %s"):format(requestType, msg), errorCode)
 end
@@ -433,9 +561,7 @@ function EnterGame.postCacheInfo()
 
     end
 
-    HTTP.post(Services.status, json.encode({
-        type = requestType
-    }), onRecvInfo, false)
+    postStatus(requestType, onRecvInfo)
 end
 
 function EnterGame.postEventScheduler()
@@ -466,9 +592,7 @@ function EnterGame.postEventScheduler()
         modules.client_bottommenu.setEventsSchedulerCalender(response.eventlist)
     end
 
-    HTTP.post(Services.status, json.encode({
-        type = requestType
-    }), onRecvInfo, false)
+    postStatus(requestType, onRecvInfo)
 end
 
 function EnterGame.postShowOff()
@@ -499,9 +623,7 @@ function EnterGame.postShowOff()
         modules.client_bottommenu.setShowOffData(response)
     end
 
-    HTTP.post(Services.status, json.encode({
-        type = requestType
-    }), onRecvInfo, false)
+    postStatus(requestType, onRecvInfo)
 end
 
 function EnterGame.postShowCreatureBoost()
@@ -533,9 +655,7 @@ function EnterGame.postShowCreatureBoost()
         modules.client_bottommenu.setBoostedCreatureAndBoss(response)
     end
 
-    HTTP.post(Services.status, json.encode({
-        type = requestType
-    }), onRecvInfo, false)
+    postStatus(requestType, onRecvInfo)
 end
 
 function EnterGame.show()
@@ -635,7 +755,7 @@ function EnterGame.tryHttpLogin(clientVersion, httpLogin)
             loadBox = nil
         end
 
-        local errorBox = displayErrorBox(tr("Login Error"), string.format("Things are not loaded, please put assets in things/%d/<assets>.", clientVersion))
+        local errorBox = displayErrorBox(tr('Login Error'), tr('Some game graphics files are missing or damaged. Log in again to download them.'))
         connect(errorBox, {
             onOk = EnterGame.show
         })
@@ -805,20 +925,8 @@ function EnterGame.doLogin()
     g_settings.set('port', G.port)
     g_settings.set('client-version', clientVersion)
 
-    if clientVersion >= 1281 and modules.client_assets and modules.client_assets.ensureClientVersion and
-        (not modules.client_assets.isEnabled or modules.client_assets.isEnabled()) and
-        not modules.client_assets.isClientVersionInstalled(clientVersion) then
-        modules.client_assets.ensureClientVersion(clientVersion, function(success, message)
-            if success then
-                EnterGame.doLogin()
-                return
-            end
-
-            local errorBox = displayErrorBox(tr('Login Error'), message or tr('Unable to download client assets.'))
-            connect(errorBox, {
-                onOk = EnterGame.show
-            })
-        end)
+    if not assetsReady(clientVersion) then
+        EnterGame.downloadAssets(clientVersion, true)
         return
     end
 
@@ -856,7 +964,7 @@ function EnterGame.doLogin()
                 loadBox = nil
             end
 
-            local errorBox = displayErrorBox(tr("Login Error"), string.format("Things are not loaded, please put spr and dat in things/%d/<here>.", clientVersion))
+            local errorBox = displayErrorBox(tr('Login Error'), tr('Some game graphics files are missing or damaged. Log in again to download them.'))
             connect(errorBox, {
                onOk = EnterGame.show
             })
@@ -951,8 +1059,8 @@ function EnterGame.setUniqueServer(host, port, protocol, windowWidth, windowHeig
     -- this is for the client_bottommenu module
     -- it needs images of outfits
     -- so it can display the boosted creature
-    g_game.setClientVersion(clientVersion)
-    g_game.setProtocolVersion(g_game.getClientProtocolVersion(clientVersion))
+    -- Runaria: tylko gdy grafiki są już pobrane (inaczej pobierze je EnterGame.downloadAssets po starcie)
+    preloadThings(clientVersion)
 end
 
 function EnterGame.setServerInfo(message)

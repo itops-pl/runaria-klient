@@ -1,6 +1,6 @@
 Font
   name: terminus-10px
-  texture: terminus-10px
+  texture: terminus-10px-pl
   height: 12
   y-offset: 0
   glyph-size: 16 16

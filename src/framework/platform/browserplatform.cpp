@@ -123,6 +123,11 @@ std::string Platform::getOSName()
     return "browser";
 }
 
+std::string Platform::getSystemLanguage()
+{
+    return "";
+}
+
 std::string Platform::traceback(const std::string_view where, int level, int maxDepth)
 {
     return "";

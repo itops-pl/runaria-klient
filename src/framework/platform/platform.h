@@ -53,6 +53,8 @@ public:
     double getTotalSystemMemory();
     double getMemoryUsage();
     std::string getOSName();
+    // Runaria: kod języka systemu (ISO 639-1, np. "pl", "en"); pusty, gdy nie da się ustalić
+    std::string getSystemLanguage();
     Device getDevice() { return m_device; }
     void setDevice(const Device device) { m_device = device; }
     bool isDesktop() { return m_device.type == Desktop; }

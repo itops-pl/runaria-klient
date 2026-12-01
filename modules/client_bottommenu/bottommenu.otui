@@ -34,31 +34,19 @@ ShowOffWidget < UIWidget
 
 Panel
   id: bottomMenu
-  size: 1020 116
+  size: 200 116
   anchors.bottom: parent.bottom
   anchors.horizontalCenter: parent.horizontalCenter
-  image-source: /images/ui/panel_top
-  
-  Label
-    phantom: true
-    anchors.bottom: parent.bottom
-    anchors.horizontalCenter: parent.horizontalCenter
-    text-align: center
-    text-auto-resize: true
-    color: #c0c0c0ff
-    margin-bottom: 110
-    text: OTClient Redemption
-    ttf-font: martel
-    ttf-font-size: 90
-    stroke: 2 black
-    shader: Map - Party
-    
+  margin-bottom: 12
+  phantom: true
+
   MiniQtScrollableWindow
     id: showOffWindow
     anchors.bottom: parent.bottom
     anchors.top: parent.top
     anchors.left: parent.left
-    size: 605 116
+    size: 1 116
+    visible: false
     draggable: false
 
     Label
@@ -79,7 +67,8 @@ Panel
     anchors.top: parent.top
     anchors.left: showOffWindow.right
     margin-left: 1
-    size: 246 116
+    size: 1 116
+    visible: false
     draggable: false
 
     Label
@@ -139,13 +128,13 @@ Panel
     id: boostedWindow
     anchors.bottom: parent.bottom
     anchors.top: parent.top
-    anchors.left: eventsWindow.right
-    margin-left: 1
-    size: 169 116
+    anchors.horizontalCenter: parent.horizontalCenter
+    size: 200 116
+    visible: false
     draggable: false
 
     Label
-      !text: tr('Boosted')
+      !text: tr('Boosted today')
       font: verdana-11px-antialised
       text-offset: 0 2
       text-align: top
@@ -158,7 +147,7 @@ Panel
     Panel
       anchors.top: parent.top
       anchors.left: parent.left
-      margin-left: 12
+      margin-left: 20
       margin-top: 30
       size: 64 64
 
@@ -187,7 +176,7 @@ Panel
     Panel
       anchors.top: parent.top
       anchors.right: parent.right
-      margin-right: 12
+      margin-right: 20
       margin-top: 30
       size: 64 64
 
