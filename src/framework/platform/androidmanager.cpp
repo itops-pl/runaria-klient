@@ -22,6 +22,9 @@
 #ifdef ANDROID
 
 #include "androidmanager.h"
+#include <fstream>
+#include <filesystem>
+#include <system_error>
 #include <framework/global.h>
 #include <framework/core/unzipper.h>
 #include <framework/core/resourcemanager.h>
@@ -115,12 +118,11 @@ void AndroidManager::setClipboardText(const std::string& text) {
 }
 
 void AndroidManager::unZipAssetData() {
+    // Runaria: rozpakowanie data.zip także po aktualizacji APK (upstream robił to tylko przy pierwszej
+    // instalacji, więc poprawki Lua, init.lua, cacert.pem czy klucza RSA nie docierały do graczy).
+    // Zmianę wykrywa odcisk zawartości data.zip zapisany w game_data/.data-zip-version.
+    // Pobrane grafiki (data/things, data/sounds) zostają, reszta plików klienta jest podmieniana.
     std::string destFolder = getAppBaseDir() + "/game_data/";
-
-    const std::filesystem::path initLua { destFolder + "init.lua" };
-    if (std::filesystem::exists(initLua)) {
-        return;
-    }
 
     AAsset* dataAsset = AAssetManager_open(
             m_app->activity->assetManager,
@@ -136,11 +138,52 @@ void AndroidManager::unZipAssetData() {
     char* dataContent = (char *) malloc(dataFileLength + 1);
     AAsset_read(dataAsset, dataContent, dataFileLength);
     dataContent[dataFileLength] = '\0';
+    AAsset_close(dataAsset);
+
+    uint64_t fingerprint = 1469598103934665603ULL; // FNV-1a 64
+    for (off_t i = 0; i < dataFileLength; ++i) {
+        fingerprint ^= static_cast<unsigned char>(dataContent[i]);
+        fingerprint *= 1099511628211ULL;
+    }
+    const std::string version = std::to_string(fingerprint) + ":" + std::to_string(dataFileLength);
+
+    namespace fs = std::filesystem;
+    const fs::path base { destFolder };
+    const fs::path marker = base / ".data-zip-version";
+    std::string installed;
+    if (fs::exists(marker)) {
+        std::ifstream in(marker);
+        std::getline(in, installed);
+    }
+
+    if (installed == version && fs::exists(base / "init.lua")) {
+        free(dataContent);
+        return;
+    }
+
+    std::error_code ec;
+    if (fs::exists(base)) {
+        for (const auto& entry : fs::directory_iterator(base, ec)) {
+            const auto name = entry.path().filename().string();
+            if (name == "data") {
+                for (const auto& sub : fs::directory_iterator(entry.path(), ec)) {
+                    const auto subName = sub.path().filename().string();
+                    if (subName == "things" || subName == "sounds") continue;
+                    fs::remove_all(sub.path(), ec);
+                }
+                continue;
+            }
+            // ustawienia gracza i logi zostają
+            if (name == "config.otml" || name.ends_with(".log") || name == "minimap" || name == "characterdata") continue;
+            fs::remove_all(entry.path(), ec);
+        }
+    }
 
     unzipper::extract(dataContent, dataFileLength, destFolder);
-
-    AAsset_close(dataAsset);
     free(dataContent);
+
+    std::ofstream out(marker, std::ios::trunc);
+    out << version << '\n';
 }
 
 std::string AndroidManager::getAppBaseDir() {

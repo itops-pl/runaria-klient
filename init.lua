@@ -20,7 +20,11 @@ Services = {
         preferArchive = false,
         fallbackToArchiveOnManifestFailure = false,
         installArchiveExtras = false,
-        installPackagedFiles = false
+        installPackagedFiles = false,
+        -- ochrona: indeks z serwera nie może zmienić powyższych ustawień, hash manifestu przypięty w kliencie
+        lockDescriptorSecurity = true,
+        allowedUrlPrefix = "https://runaria.pl/klient/",
+        pinnedManifestSha256 = { [1525] = "5b2caa3e5709858fc60d107a213efa129b3d3d26fa78e607b763bd6f03b5dfe7" }
     }, -- ./client_assets
 }
 

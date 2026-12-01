@@ -61,8 +61,8 @@ EnterGameWindow
 
   QtCheckBox
     id: rememberEmailBox
-    !text: tr('Remember password')
-    !tooltip: tr('Remember account and password when starts client')
+    !text: tr('Remember email')
+    !tooltip: tr('Remember the account email (the password is never stored)')
     anchors.left: passwordLabel.left
     anchors.right: parent.right
     anchors.top: accountPasswordTextEdit.bottom
@@ -190,6 +190,7 @@ EnterGameWindow
   QtCheckBox
     id: autoLoginBox
     enabled: false
+    visible: false
     !text: tr('Auto login')
     !tooltip: tr('Open charlist automatically when starting client')
     anchors.left: parent.left

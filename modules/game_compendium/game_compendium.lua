@@ -7,7 +7,8 @@ local MAX_NEWS_FILE_SIZE = 10 * 1024 * 1024
 
 local OTC_CATEGORY = "OTC"
 local OTC_REDEMPTION_TITLE = "OTC Redemption"
-local OTC_REDEMPTION_URL = "https://raw.githubusercontent.com/opentibiabr/otclient/refs/heads/main/docs/game_compendium.html"
+-- Runaria: bez strony pobieranej z GitHuba upstreamu (zdalna treść HTML mogła wykonać Lua u gracza)
+local OTC_REDEMPTION_URL = nil
 
 -- Display order and presentation of the known news categories.
 local CATEGORIES = {
@@ -174,16 +175,10 @@ local function sanitizeHtml(text, links)
         return open .. body .. close
     end)
     -- Text between "{{" and "}}" is evaluated as Lua by the HTML engine.
-    text = text:gsub("&#([xX]?)([%da-fA-F]+);", function(base, digits)
-        local codepoint = tonumber(digits, base == "" and 10 or 16)
-        if codepoint == 123 then
-            return "{ "
-        elseif codepoint == 125 then
-            return "} "
-        end
-        return "&#" .. base .. digits .. ";"
-    end)
-    text = text:gsub("{{", "{ {"):gsub("}}", "} }")
+    -- Runaria: wszystkie encje liczbowe są neutralizowane (dekoder C++ akceptuje formy, które omijały
+    -- poprzedni filtr), a klamry z treści z zewnątrz zamieniane na nawiasy, więc "{{...}}" nie powstanie.
+    text = text:gsub("&#", "&amp;#")
+    text = text:gsub("{", "("):gsub("}", ")")
     return text
 end
 
@@ -477,6 +472,9 @@ local function createCategoryButtons(presentCategories)
 end
 
 local function addOtcContent()
+    if not OTC_REDEMPTION_URL then
+        return
+    end
     treeView:addCategory(OTC_REDEMPTION_TITLE, "/images/icons/icon_controls", showOtcRedemption, nil, {
         category = OTC_CATEGORY,
         type = "REGULAR",

@@ -336,10 +336,8 @@ void LoginHttp::httpLogin(const std::string& host, const std::string& path,
             return response;
         };
 
+        // Runaria: bez przejścia z HTTPS na HTTP także w wersji przeglądarkowej
         HttpResponse result = httpLogin ? doRequest(true) : doRequest(false);
-        if (!httpLogin && (!result || result.status != Success) && !cancelled.load()) {
-            result = doRequest(true);
-        }
 
         if (cancelled.load()) return;
         if (result && result.status == Success && !parseJsonResponse(result.body)) {

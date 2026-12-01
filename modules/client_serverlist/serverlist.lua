@@ -161,13 +161,15 @@ function ServerList.setServerAccount(host, account)
 end
 
 function ServerList.setServerPassword(host, password)
+    -- Runaria: hasło nigdy nie jest zapisywane na dysku (g_crypt to tylko zaciemnienie, odwracalne
+    -- przez każdy program czytający config.otml). Pamiętany jest wyłącznie e-mail.
     servers[host] = servers[host] or {}
-    servers[host].password = g_crypt.encrypt(password)
+    servers[host].password = g_crypt.encrypt('')
 end
 
 function ServerList.setServerAutologin(host, auto)
     servers[host] = servers[host] or {}
-    servers[host].autologin = auto and true or false
+    servers[host].autologin = false -- Runaria: bez zapisanego hasła nie ma automatycznego logowania
 end
 
 function ServerList.getServerAutologin(host)

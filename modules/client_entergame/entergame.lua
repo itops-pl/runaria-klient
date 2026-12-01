@@ -77,7 +77,7 @@ local function onCharacterList(protocol, characters, account, otui)
 
     if enterGame:getChildById('rememberEmailBox'):isChecked() then
         local account = g_crypt.encrypt(G.account)
-        local password = g_crypt.encrypt(G.password)
+        local password = g_crypt.encrypt('') -- Runaria: hasła nie zapisujemy
 
         g_settings.set('account', account)
         g_settings.set('password', password)
@@ -86,7 +86,7 @@ local function onCharacterList(protocol, characters, account, otui)
         ServerList.setServerPassword(G.host, G.password)
         ServerList.setServerAutologin(G.host, enterGame:getChildById('autoLoginBox'):isChecked())
 
-        g_settings.set('autologin', enterGame:getChildById('autoLoginBox'):isChecked())
+        g_settings.set('autologin', false)
         ServerList.save()
     else
         -- reset server list account/password

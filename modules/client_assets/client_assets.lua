@@ -517,6 +517,34 @@ local function normalizeDescriptor(config, version, descriptor)
     descriptor.packagedFilesRequired = config.packagedFilesRequired
   end
 
+  -- Runaria: ustawienia ochronne pochodzą wyłącznie z init.lua, nie z indeksu na serwerze.
+  -- Inaczej podmieniony indeks mógłby włączyć rozpakowanie archiwum do katalogu klienta (moduły Lua, DLL).
+  if config.lockDescriptorSecurity then
+    descriptor.preferArchive = config.preferArchive
+    descriptor.installArchiveExtras = config.installArchiveExtras
+    descriptor.archiveExtraPrefixes = config.archiveExtraPrefixes
+    descriptor.archiveExtrasDestination = config.archiveExtrasDestination
+    descriptor.installPackagedFiles = config.installPackagedFiles
+    descriptor.fallbackToArchiveOnManifestFailure = config.fallbackToArchiveOnManifestFailure
+    descriptor.archiveUrl = nil
+    descriptor.treeUrl = nil
+    local pinned = type(config.pinnedManifestSha256) == 'table' and config.pinnedManifestSha256[tonumber(version)]
+    if pinned then
+      descriptor.manifestSha256 = pinned
+      descriptor.manifestSha256Url = nil
+    end
+    local prefix = config.allowedUrlPrefix
+    if prefix then
+      local function allowed(url)
+        return url == nil or (type(url) == 'string' and url:sub(1, #prefix) == prefix)
+      end
+      if not allowed(descriptor.baseUrl) or not allowed(descriptor.manifestUrl) then
+        g_logger.error('[client_assets] odrzucono deskryptor spoza ' .. prefix)
+        return nil
+      end
+    end
+  end
+
   return descriptor
 end
 
