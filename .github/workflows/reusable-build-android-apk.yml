@@ -31,12 +31,12 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           fetch-depth: 0
 
       - name: Set up JDK ${{ env.JAVA_VERSION }}
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           java-version: ${{ env.JAVA_VERSION }}
           distribution: temurin
@@ -115,7 +115,7 @@ jobs:
           echo "baseline=$baseline" >> "$GITHUB_OUTPUT"
 
       - name: Cache vcpkg checkout
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ${{ env.VCPKG_ROOT }}
           key: vcpkg-${{ runner.os }}-${{ steps.vcpkg.outputs.baseline }}
@@ -131,7 +131,7 @@ jobs:
           "${VCPKG_ROOT}/bootstrap-vcpkg.sh" -disableMetrics
 
       - name: Export vcpkg GitHub Actions cache variables
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         with:
           script: |
             core.exportVariable('ACTIONS_CACHE_URL', process.env.ACTIONS_CACHE_URL || '');
@@ -140,7 +140,7 @@ jobs:
 
       - name: Cache LuaJIT Android libraries
         id: luajit-cache
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: |
             luajit-src
@@ -194,6 +194,8 @@ jobs:
 
       # Runaria: stały klucz podpisu (skrypty/11-klucz-apk.sh w repo serwera). Bez sekretów APK dostaje klucz debug.
       - name: Runaria release keystore
+        # Prawdziwy klucz tylko przy push na main (nie dla PR ani ręcznych przebiegów innych gałęzi)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
           KEYSTORE_B64: ${{ secrets.RUNARIA_ANDROID_KEYSTORE_B64 }}
         run: |
@@ -226,19 +228,24 @@ jobs:
         run: |
           rm -f "${RELEASE_KEYSTORE}"
           apk=$(find android/app/build/outputs/apk/release -maxdepth 1 -name '*.apk' | head -1)
-          out=$("${ANDROID_HOME}/build-tools/${BUILD_TOOLS_VERSION}/apksigner" verify --print-certs "${apk}")
-          echo "${out}" | grep -E 'Signer|SHA-256' || true
-          jest=$(echo "${out}" | grep -m1 'certificate SHA-256 digest' | awk '{print $NF}' | tr 'a-f' 'A-F' | sed 's/../&:/g; s/:$//')
-          if [ "${jest}" != "${OCZEKIWANY}" ]; then
-            echo "::error title=Zły klucz APK::Certyfikat APK ${jest} różni się od oczekiwanego"
+          out=$("${ANDROID_HOME}/build-tools/${BUILD_TOOLS_VERSION}/apksigner" verify --verbose --print-certs "${apk}")
+          echo "${out}" | grep -E 'Verified using|Signer|SHA-256' || true
+          # Każdy podpisujący (wszystkie schematy) musi mieć przypięty certyfikat
+          lista=$(echo "${out}" | grep 'certificate SHA-256 digest' | awk '{print $NF}' | tr 'a-f' 'A-F' | sed 's/../&:/g; s/:$//' | sort -u)
+          if [ -z "${lista}" ] || [ "${lista}" != "${OCZEKIWANY}" ]; then
+            echo "::error title=Zły klucz APK::Certyfikaty APK (${lista//$'\n'/ }) różnią się od oczekiwanego"
             exit 1
           fi
+
+      - name: Remove release keystore
+        if: always()
+        run: rm -f "${RUNNER_TEMP}/runaria-release.p12"
 
       - name: List APK outputs
         run: find android/app/build/outputs/apk/release -maxdepth 1 -type f -name "*.apk" -print
 
       - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: otclient-android-release-${{ github.sha }}
           path: android/app/build/outputs/apk/release/*.apk
