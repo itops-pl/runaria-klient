@@ -556,6 +556,11 @@ namespace runaria
             if (aw < 0 || aw > 2000000000)
                 return zle("zła wersja android");
             m.androidWersja = static_cast<int>(aw);
+            if (a.contains("sha256")) {
+                if (!a["sha256"].is_string() || !toHex64(a["sha256"].get<std::string>()))
+                    return zle("zła suma APK");
+                m.androidSha = a["sha256"].get<std::string>();
+            }
         }
         return m;
     }
@@ -807,8 +812,10 @@ namespace runaria
         if (!zgodna) {
             const auto it = m->binarki.find(k.platforma);
             if (k.platforma == "android") {
-                if (m->androidWersja > k.wersjaBinarki)
+                if (m->androidWersja > k.wersjaBinarki) {
                     p.status = Status::Apk;
+                    p.apkSha = m->androidSha;
+                }
                 return p;
             }
             if (!k.mozeBinarke || it == m->binarki.end()) {

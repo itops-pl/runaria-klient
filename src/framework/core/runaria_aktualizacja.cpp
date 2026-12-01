@@ -169,6 +169,7 @@ std::string RunariaAktualizacja::plan(const std::string& manifest, const std::st
     j["blad"] = p.blad;
     j["wersja"] = p.wersja;
     j["bajty"] = p.bajty;
+    j["apk_sha256"] = p.apkSha;
     j["obiekty"] = nlohmann::json::array();
     for (const auto& [sha, rozmiar] : p.doPobrania)
         j["obiekty"].push_back({ { "sha256", sha }, { "rozmiar", rozmiar }, { "url", std::string(ADRES) + "obiekty/" + sha } });

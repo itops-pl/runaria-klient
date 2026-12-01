@@ -56,6 +56,7 @@ namespace runaria
         std::map<std::string, Wpis> pliki;     // ścieżka względna -> wpis
         std::map<std::string, Wpis> binarki;   // platforma -> wpis
         int androidWersja = 0;                 // versionCode APK z tego wydania (0 = brak)
+        std::string androidSha;                // SHA-256 tego APK (Lua porównuje z paczką na stronie)
     };
 
     // Parsuje i sprawdza manifest (format, ścieżki, limity). Nie sprawdza podpisu.
@@ -121,6 +122,7 @@ namespace runaria
         int wersja = 0;
         std::vector<std::pair<std::string, std::uint64_t>> doPobrania; // sha256 -> rozmiar (unikalne)
         std::uint64_t bajty = 0;
+        std::string apkSha; // przy Status::Apk
     };
 
     // Sprawdza podpis i manifest z serwera, porównuje z bieżącą wersją, zapisuje manifest

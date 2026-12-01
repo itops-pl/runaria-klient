@@ -12,6 +12,7 @@ local MAKS_MANIFEST = 8 * 1024 * 1024
 local MAKS_PODPIS = 64 * 1024
 local LIMIT_SPRAWDZANIA = 12000 -- ms na pobranie manifestu i podpisu
 local STRONA_POBIERANIA = 'https://runaria.pl/pobierz'
+local STRONA_PACZEK = 'https://runaria.pl/klient/pobierz/paczki.json'
 
 local okno
 local dalej
@@ -184,9 +185,25 @@ local function sprawdz(manifest, podpis, ponowienie)
     return pobierz(plan, 1, 1, 0)
   end
   if plan.status == 'apk' then
-    log('dostępny nowy APK: ' .. tostring(plan.wersja))
-    zakoncz()
-    scheduleEvent(function() pokazNowyApk(plan.wersja) end, 1500)
+    log('w manifeście nowy APK: ' .. tostring(plan.wersja))
+    -- komunikat tylko, gdy strona ma już ten APK (serwer publikuje wyłącznie APK ze stałym kluczem).
+    -- Sprawdzane przed startem modułów: limit rozmiaru odpowiedzi jest globalny dla g_http.
+    zdarzenie = scheduleEvent(zakoncz, 8000)
+    limit(MAKS_PODPIS)
+    operacja = HTTP.get(STRONA_PACZEK, function(dane, err)
+      operacja = nil
+      limit(0)
+      if zakonczono then return end
+      local pokaz = false
+      if not err and type(dane) == 'string' then
+        local ok, j = pcall(json.decode, dane)
+        local apk = ok and type(j) == 'table' and type(j.pliki) == 'table' and j.pliki['Runaria-Android.apk']
+        pokaz = type(apk) == 'table' and plan.apk_sha256 ~= '' and apk.sha256 == plan.apk_sha256
+      end
+      if not pokaz then log('nowy APK jeszcze nie jest na stronie') end
+      zakoncz()
+      if pokaz then scheduleEvent(function() pokazNowyApk(plan.wersja) end, 1500) end
+    end)
     return
   end
   if plan.status == 'blad' then

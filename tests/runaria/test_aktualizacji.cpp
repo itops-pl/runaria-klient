@@ -63,7 +63,7 @@ static std::string manifest(int wersja, const std::string& zrodla, const std::ve
         s += ",\"binarki\":{\"" + binPlatforma + "\":{\"sha256\":\"" + sha256Hex(binTresc) + "\",\"rozmiar\":" +
              std::to_string(binTresc.size()) + "}}";
     if (android)
-        s += ",\"android\":{\"wersja\":" + std::to_string(android) + "}";
+        s += ",\"android\":{\"wersja\":" + std::to_string(android) + ",\"sha256\":\"" + sha256Hex("APK") + "\"}";
     return s + "}";
 }
 
@@ -224,7 +224,8 @@ int main(int argc, char** argv)
         auto andr = k;
         andr.platforma = "android";
         andr.mozeBinarke = false;
-        SPRAWDZ(planuj(andr, m7, podpisz(m7)).status == Status::Apk);
+        const auto pa = planuj(andr, m7, podpisz(m7));
+        SPRAWDZ(pa.status == Status::Apk && pa.apkSha == sha256Hex("APK"));
         // Windows: brak binarki w wydaniu -> nic nie robimy
         auto win = k;
         win.platforma = "windows";

@@ -96,8 +96,11 @@ def main() -> int:
         "pliki": pliki,
         "binarki": binarki,
     }
-    if (a.out / "Runaria-Android.apk").is_file():
-        manifest["android"] = {"wersja": a.wersja}
+    apk = a.out / "Runaria-Android.apk"
+    if apk.is_file():
+        # suma APK: klient pokazuje „nowa wersja” tylko, gdy strona naprawdę oferuje ten plik
+        # (serwer publikuje wyłącznie APK podpisany stałym kluczem Runarii)
+        manifest["android"] = {"wersja": a.wersja, "sha256": sha(apk.read_bytes())}
 
     tekst = json.dumps(manifest, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
     (a.out / "aktualizacja.json").write_text(tekst, encoding="ascii")
