@@ -93,7 +93,7 @@ function displayInfoBox(title, message)
         messageBox:ok()
     end
     messageBox = UIMessageBox.display(title, message, { {
-        text = 'Ok',
+        text = tr and tr('Ok') or 'Ok', -- Runaria: przyciski tłumaczone
         callback = defaultCallback
     } }, defaultCallback, defaultCallback)
     return messageBox
@@ -105,7 +105,7 @@ function displayErrorBox(title, message)
         messageBox:ok()
     end
     messageBox = UIMessageBox.display(title, message, { {
-        text = 'Ok',
+        text = tr and tr('Ok') or 'Ok', -- Runaria: przyciski tłumaczone
         callback = defaultCallback
     } }, defaultCallback, defaultCallback)
     return messageBox
@@ -117,7 +117,7 @@ function displayCancelBox(title, message)
         messageBox:cancel()
     end
     messageBox = UIMessageBox.display(title, message, { {
-        text = 'Cancel',
+        text = tr and tr('Cancel') or 'Cancel', -- Runaria: przyciski tłumaczone
         callback = defaultCallback
     } }, defaultCallback, defaultCallback)
     return messageBox
