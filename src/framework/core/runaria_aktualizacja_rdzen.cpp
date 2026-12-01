@@ -13,8 +13,23 @@
 #include <set>
 #include <system_error>
 
+#include <chrono>
+#include <cstdio>
+#include <thread>
+
 #include <nlohmann/json.hpp>
 #include <openssl/evp.h>
+
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#else
+#include <cerrno>
+#include <signal.h>
+#include <unistd.h>
+#endif
 
 namespace runaria
 {
@@ -179,6 +194,67 @@ namespace runaria
             std::uint64_t rozmiar = 0;
             return sha256Pliku(do_, &rozmiar) == w.sha256 && rozmiar == w.rozmiar;
         }
+
+        int pidProcesu()
+        {
+#ifdef _WIN32
+            return static_cast<int>(GetCurrentProcessId());
+#else
+            return static_cast<int>(getpid());
+#endif
+        }
+
+        bool procesZyje(int pid)
+        {
+            if (pid <= 0)
+                return false;
+#ifdef _WIN32
+            HANDLE h = OpenProcess(SYNCHRONIZE, FALSE, static_cast<DWORD>(pid));
+            if (!h)
+                return GetLastError() == ERROR_ACCESS_DENIED;
+            const DWORD r = WaitForSingleObject(h, 0);
+            CloseHandle(h);
+            return r == WAIT_TIMEOUT;
+#else
+            return kill(pid, 0) == 0 || errno == EPERM;
+#endif
+        }
+
+        // Prosta blokada między procesami (plik tworzony wyłącznie). Najlepszy wysiłek: po 3 s
+        // działa bez blokady, porzucona blokada (awaria) wygasa po 30 s.
+        struct Blokada
+        {
+            fs::path plik;
+            bool mam = false;
+            explicit Blokada(const fs::path& katalog) : plik(katalog / "stan.lock")
+            {
+                std::error_code ec;
+                fs::create_directories(katalog, ec);
+                for (int i = 0; i < 60 && !mam; ++i) {
+#ifdef _WIN32
+                    FILE* f = _wfopen(plik.c_str(), L"wx");
+#else
+                    FILE* f = std::fopen(plik.c_str(), "wx");
+#endif
+                    if (f) {
+                        std::fclose(f);
+                        mam = true;
+                        break;
+                    }
+                    const auto czas = fs::last_write_time(plik, ec);
+                    if (!ec && fs::file_time_type::clock::now() - czas > std::chrono::seconds(30))
+                        fs::remove(plik, ec);
+                    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+                }
+            }
+            ~Blokada()
+            {
+                if (mam) {
+                    std::error_code ec;
+                    fs::remove(plik, ec);
+                }
+            }
+        };
 
         fs::path robocza(const Kontekst& k) { return k.katalog / "robocza"; }
         fs::path wersje(const Kontekst& k) { return k.katalog / "wersje"; }
@@ -534,6 +610,11 @@ namespace runaria
         s.najwyzsza = liczba("najwyzsza");
         s.proby = liczba("proby");
         s.binarkaWersja = liczba("binarka");
+        const auto sha = [&](const char* k) {
+            return j.contains(k) && j[k].is_string() && toHex64(j[k].get<std::string>()) ? j[k].get<std::string>() : std::string{};
+        };
+        s.binarkaSha = sha("binarka_sha256");
+        s.poprzedniaSha = sha("poprzednia_sha256");
         if (j.contains("zle") && j["zle"].is_array())
             for (const auto& v : j["zle"])
                 if (v.is_number_integer() && s.zle.size() < 100)
@@ -544,7 +625,8 @@ namespace runaria
     bool zapiszStan(const fs::path& katalog, const Stan& s)
     {
         json j = { { "aktualna", s.aktualna }, { "poprzednia", s.poprzednia }, { "najwyzsza", s.najwyzsza },
-                   { "proby", s.proby }, { "binarka", s.binarkaWersja }, { "zle", s.zle } };
+                   { "proby", s.proby }, { "binarka", s.binarkaWersja }, { "binarka_sha256", s.binarkaSha },
+                   { "poprzednia_sha256", s.poprzedniaSha }, { "zle", s.zle } };
         return zapiszAtomowo(katalog / "stan.json", j.dump(1));
     }
 
@@ -600,29 +682,70 @@ namespace runaria
         WynikStartu wynik;
         if (k.klucze.empty() || k.wersjaBinarki <= 0)
             return wynik;
+        Blokada blokada(k.katalog);
         auto stan = wczytajStan(k.katalog);
-        if (stan.aktualna == 0 && stan.binarkaWersja == 0)
-            return wynik;
+        std::error_code ec;
+        const auto stara = sciezkaObok(k.binarka, ".poprzednia");
 
-        stan.proby += 1;
-        if (stan.proby > PROBY_DO_WYCOFANIA) {
+        // Program podmieniony ręcznie (paczka ze strony) albo nie ten, który wgrała aktualizacja:
+        // zapomnij o wycofywaniu programu, żeby nie przywrócić starszego.
+        if (stan.binarkaWersja > 0 && (k.binarka.empty() || sha256Pliku(k.binarka) != stan.binarkaSha)) {
+            stan.binarkaWersja = 0;
+            stan.binarkaSha.clear();
+            stan.poprzedniaSha.clear();
+            if (!k.binarka.empty())
+                fs::remove(stara, ec);
+        }
+        // Instalacja nowsza niż nakładka: pliki z paczki wygrywają, stan od zera
+        if (stan.aktualna > 0 && stan.aktualna < k.wersjaBinarki) {
+            stan.aktualna = 0;
+            stan.poprzednia = 0;
+            stan.proby = 0;
+            wynik.komunikat = "nakładka starsza niż instalacja, pomijam";
+        }
+
+        // Znaczniki startów: proces, który zakończył się przed potwierdzeniem, liczy się jako nieudany start
+        // tej wersji. Żywe procesy (kilka okien gry naraz) się nie liczą.
+        const auto starty = k.katalog / "starty";
+        const int mojPid = pidProcesu();
+        for (auto it = fs::directory_iterator(starty, ec); !ec && it != fs::directory_iterator(); it.increment(ec)) {
+            const auto nazwa = doNapisu(it->path().filename());
+            int pid = 0;
+            try { pid = std::stoi(nazwa); } catch (...) { pid = 0; }
+            if (pid == mojPid || (pid > 0 && procesZyje(pid)))
+                continue;
+            const auto wersja = czytajPlik(it->path(), 32);
+            if (stan.aktualna > 0 && wersja && *wersja == std::to_string(stan.aktualna))
+                stan.proby += 1;
+            std::error_code e;
+            fs::remove(it->path(), e);
+        }
+        ec.clear();
+
+        if (stan.aktualna > 0 && stan.proby >= PROBY_DO_WYCOFANIA) {
             const int zla = stan.aktualna;
-            if (zla > 0 && std::find(stan.zle.begin(), stan.zle.end(), zla) == stan.zle.end())
+            if (std::find(stan.zle.begin(), stan.zle.end(), zla) == stan.zle.end())
                 stan.zle.push_back(zla);
-            std::error_code ec;
-            const auto stara = sciezkaObok(k.binarka, ".poprzednia");
-            if (k.mozeBinarke && stan.binarkaWersja > 0 && stan.binarkaWersja == zla && !k.binarka.empty() &&
-                fs::exists(stara, ec)) {
+            stan.proby = 0;
+            if (k.mozeBinarke && stan.binarkaWersja == zla && !k.binarka.empty() && fs::exists(stara, ec) &&
+                !stan.poprzedniaSha.empty() && sha256Pliku(stara) == stan.poprzedniaSha) {
                 const auto odrzucona = sciezkaObok(k.binarka, ".zla");
                 fs::remove(odrzucona, ec);
+                ec.clear();
                 fs::rename(k.binarka, odrzucona, ec);
-                if (!ec)
+                if (!ec) {
                     fs::rename(stara, k.binarka, ec);
+                    if (ec) {
+                        std::error_code e;
+                        fs::rename(odrzucona, k.binarka, e); // nie zostawiaj folderu bez programu
+                    }
+                }
                 if (!ec) {
                     stan.binarkaWersja = 0;
+                    stan.binarkaSha.clear();
+                    stan.poprzedniaSha.clear();
                     stan.aktualna = stan.poprzednia;
                     stan.poprzednia = 0;
-                    stan.proby = 0;
                     zapiszStan(k.katalog, stan);
                     wynik.uruchomPonownie = true;
                     wynik.komunikat = "wersja " + std::to_string(zla) + " nie uruchomiła się, przywrócono poprzedni program";
@@ -631,18 +754,12 @@ namespace runaria
             }
             stan.aktualna = stan.poprzednia;
             stan.poprzednia = 0;
-            stan.proby = 0;
             wynik.komunikat = "wersja " + std::to_string(zla) + " nie uruchomiła się, przywrócono poprzednie pliki";
         }
         zapiszStan(k.katalog, stan);
 
         if (stan.aktualna == 0)
             return wynik;
-        if (stan.aktualna < k.wersjaBinarki) {
-            // zainstalowano nowszą paczkę ze strony: jej pliki są nowsze niż nakładka
-            wynik.komunikat = "nakładka starsza niż instalacja, pomijam";
-            return wynik;
-        }
         const auto dir = katalogWersji(k, stan.aktualna);
         std::string blad;
         const auto m = wczytajPodpisany(dir, k.klucze, &blad);
@@ -658,6 +775,7 @@ namespace runaria
             wynik.komunikat = "nakładka odrzucona: " + b;
             return wynik;
         }
+        zapiszAtomowo(starty / std::to_string(mojPid), std::to_string(stan.aktualna));
         wynik.nakladka = dir / "pliki";
         wynik.wersja = m->wersja;
         return wynik;
@@ -756,6 +874,7 @@ namespace runaria
 
     std::string zainstaluj(const Kontekst& k)
     {
+        Blokada blokada(k.katalog);
         std::string b;
         const auto rob = robocza(k);
         const auto m = wczytajPodpisany(rob, k.klucze, &b);
@@ -798,7 +917,9 @@ namespace runaria
         if (const auto bk = sprawdzKatalog(tmp / "pliki", *m); !bk.empty())
             return sprzataj(bk);
 
+        std::string poprzedniaSha;
         if (binarka) {
+            poprzedniaSha = sha256Pliku(k.binarka);
             if (const auto bb = podmienBinarke(k, rob / "obiekty" / binarka->sha256, *binarka); !bb.empty())
                 return sprzataj(bb);
         }
@@ -813,8 +934,11 @@ namespace runaria
         stan.aktualna = m->wersja;
         stan.najwyzsza = std::max(stan.najwyzsza, m->wersja);
         stan.proby = 0;
-        if (binarka)
+        if (binarka) {
             stan.binarkaWersja = m->wersja;
+            stan.binarkaSha = binarka->sha256;
+            stan.poprzedniaSha = poprzedniaSha;
+        }
         if (!zapiszStan(k.katalog, stan))
             return "nie można zapisać stanu aktualizacji";
         fs::remove_all(rob, ec);
@@ -823,16 +947,23 @@ namespace runaria
 
     void potwierdzStart(const Kontekst& k)
     {
+        std::error_code ec;
+        const auto starty = k.katalog / "starty";
+        fs::remove(starty / std::to_string(pidProcesu()), ec);
+        Blokada blokada(k.katalog);
         auto stan = wczytajStan(k.katalog);
         if (stan.proby != 0) {
             stan.proby = 0;
             zapiszStan(k.katalog, stan);
         }
-        // zostaw tylko bieżącą i poprzednią wersję
-        std::error_code ec;
+        // zostaw bieżącą, poprzednią i wersje używane przez inne działające okna gry
+        std::set<std::string> zostaw = { std::to_string(stan.aktualna), std::to_string(stan.poprzednia) };
+        for (auto it = fs::directory_iterator(starty, ec); !ec && it != fs::directory_iterator(); it.increment(ec))
+            if (const auto w = czytajPlik(it->path(), 32))
+                zostaw.insert(*w);
+        ec.clear();
         for (auto it = fs::directory_iterator(wersje(k), ec); !ec && it != fs::directory_iterator(); it.increment(ec)) {
-            const auto nazwa = doNapisu(it->path().filename());
-            if (nazwa != std::to_string(stan.aktualna) && nazwa != std::to_string(stan.poprzednia)) {
+            if (!zostaw.contains(doNapisu(it->path().filename()))) {
                 std::error_code e;
                 fs::remove_all(it->path(), e);
             }

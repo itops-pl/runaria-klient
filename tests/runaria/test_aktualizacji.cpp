@@ -254,9 +254,15 @@ int main(int argc, char** argv)
         zapiszStan(k.katalog, s);
         const auto w = start(k7);
         SPRAWDZ(w.wersja == 7 && czytaj(w.nakladka / "init.lua") == "print(2)");
-        // trzy nieudane starty, czwarty przywraca poprzedni program i pliki
+        // kolejne starty w tym samym procesie i żywe procesy (pid 1) się nie liczą
         start(k7);
         start(k7);
+        zapisz(k.katalog / "starty" / "1", "7");
+        SPRAWDZ(start(k7).wersja == 7);
+        SPRAWDZ(wczytajStan(k.katalog).proby == 0);
+        // trzy procesy zakończone przed potwierdzeniem: następny start przywraca poprzedni program i pliki
+        for (const char* pid : { "900001", "900002", "900003" })
+            zapisz(k.katalog / "starty" / pid, "7");
         const auto r = start(k7);
         SPRAWDZ(r.uruchomPonownie);
         SPRAWDZ(czytaj(inst / "Runaria") == "BINARKA-5");
@@ -268,6 +274,28 @@ int main(int argc, char** argv)
         SPRAWDZ(w2.wersja == 6);
         potwierdzStart(k);
         SPRAWDZ(planuj(k, m7, podpisz(m7)).status == Status::Brak);
+    }
+
+    // --- ręczna instalacja nowszej paczki po aktualizacji programu: bez cofania do starego programu ---
+    {
+        auto st = wczytajStan(k.katalog);
+        st.aktualna = 7;
+        st.binarkaWersja = 7;
+        st.binarkaSha = sha256Hex("BINARKA-7");
+        st.poprzedniaSha = sha256Hex("BINARKA-5");
+        zapiszStan(k.katalog, st);
+        zapisz(inst / "Runaria", "BINARKA-9");
+        zapisz(inst / "Runaria.poprzednia", "BINARKA-5");
+        auto k9 = k;
+        k9.wersjaBinarki = 9;
+        k9.zrodla = "cccccccccccccccc";
+        for (const char* pid : { "900011", "900012", "900013" })
+            zapisz(k.katalog / "starty" / pid, "7");
+        const auto w = start(k9);
+        SPRAWDZ(!w.uruchomPonownie && w.nakladka.empty());
+        SPRAWDZ(czytaj(inst / "Runaria") == "BINARKA-9");
+        SPRAWDZ(!fs::exists(inst / "Runaria.poprzednia"));
+        SPRAWDZ(wczytajStan(k.katalog).binarkaWersja == 0 && wczytajStan(k.katalog).aktualna == 0);
     }
 
     // --- świeża paczka ze strony (nowsza niż nakładka) wygrywa ---
