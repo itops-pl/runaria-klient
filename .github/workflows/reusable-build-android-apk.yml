@@ -192,6 +192,19 @@ jobs:
       - name: Make Gradle wrapper executable
         run: chmod +x android/gradlew
 
+      # Runaria: stały klucz podpisu (skrypty/11-klucz-apk.sh w repo serwera). Bez sekretów APK dostaje klucz debug.
+      - name: Runaria release keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.RUNARIA_ANDROID_KEYSTORE_B64 }}
+        run: |
+          if [ -z "${KEYSTORE_B64}" ]; then
+            echo "::warning title=APK debug::Brak sekretu RUNARIA_ANDROID_KEYSTORE_B64, APK zostanie podpisany kluczem debug"
+            exit 0
+          fi
+          ks="${RUNNER_TEMP}/runaria-release.p12"
+          ( umask 077; printf '%s' "${KEYSTORE_B64}" | base64 -d > "${ks}" )
+          echo "RELEASE_KEYSTORE=${ks}" >> "${GITHUB_ENV}"
+
       - name: Build APK
         working-directory: android
         env:
@@ -199,7 +212,27 @@ jobs:
           ANDROID_NDK_HOME: ${{ env.ANDROID_NDK_HOME }}
           OTCLIENT_ANDROID_ABIS: ${{ env.CI_ANDROID_ABIS }}
           VCPKG_ROOT: ${{ env.VCPKG_ROOT }}
+          # hasło tylko w tym kroku (nie w GITHUB_ENV, żeby nie widziały go kolejne akcje)
+          RELEASE_KEY_ALIAS: runaria
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RUNARIA_ANDROID_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RUNARIA_ANDROID_KEYSTORE_PASSWORD }}
         run: ./gradlew :app:assembleRelease --no-daemon --stacktrace --info
+
+      # Runaria: APK podpisany stałym kluczem musi mieć dokładnie ten certyfikat (odcisk jest publiczny)
+      - name: Verify APK signing certificate
+        if: env.RELEASE_KEYSTORE != ''
+        env:
+          OCZEKIWANY: "46:E8:E1:5A:30:58:30:B2:48:12:13:14:8E:DA:AE:7C:9B:11:07:B2:DD:DC:2F:F2:A1:28:BA:8B:39:BF:04:12"
+        run: |
+          rm -f "${RELEASE_KEYSTORE}"
+          apk=$(find android/app/build/outputs/apk/release -maxdepth 1 -name '*.apk' | head -1)
+          out=$("${ANDROID_HOME}/build-tools/${BUILD_TOOLS_VERSION}/apksigner" verify --print-certs "${apk}")
+          echo "${out}" | grep -E 'Signer|SHA-256' || true
+          jest=$(echo "${out}" | grep -m1 'certificate SHA-256 digest' | awk '{print $NF}' | tr 'a-f' 'A-F' | sed 's/../&:/g; s/:$//')
+          if [ "${jest}" != "${OCZEKIWANY}" ]; then
+            echo "::error title=Zły klucz APK::Certyfikat APK ${jest} różni się od oczekiwanego"
+            exit 1
+          fi
 
       - name: List APK outputs
         run: find android/app/build/outputs/apk/release -maxdepth 1 -type f -name "*.apk" -print
