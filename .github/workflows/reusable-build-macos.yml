@@ -119,6 +119,11 @@ jobs:
           ARTIFACT_NAME: otclient-${{ matrix.os }}-${{ matrix.buildtype }}
         run: |
           cd "${BUILD_DIR}/bin"
+          # Runaria: pliki gry w Contents/Resources (klient szuka ich tam po uruchomieniu z Findera)
+          RES="OTClient.app/Contents/Resources"
+          mkdir -p "${RES}"
+          for f in init.lua otclientrc.lua cacert.pem config.ini; do cp "${GITHUB_WORKSPACE}/${f}" "${RES}/"; done
+          cp -R "${GITHUB_WORKSPACE}/data" "${GITHUB_WORKSPACE}/modules" "${GITHUB_WORKSPACE}/mods" "${RES}/"
           xattr -cr OTClient.app
           codesign --force --deep --sign - OTClient.app
           ditto -c -k --keepParent OTClient.app "${ARTIFACT_NAME}.zip"

@@ -227,7 +227,8 @@ jobs:
   build-docker:
     name: Build - Docker
     needs: [changes, checks, tests-lua]
-    if: needs.changes.outputs.docker == 'true' && needs.checks.result == 'success' && needs.tests-lua.result == 'success' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
+    # Runaria: obraz Docker klienta nie jest potrzebny; włączany zmienną repo RUNARIA_DOCKER=true
+    if: vars.RUNARIA_DOCKER == 'true' && needs.changes.outputs.docker == 'true' && needs.checks.result == 'success' && needs.tests-lua.result == 'success' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
     permissions:
       contents: read
       packages: write
@@ -245,3 +246,66 @@ jobs:
       contents: read
     uses: ./.github/workflows/reusable-build-browser.yml
     secrets: inherit
+
+  # Runaria: paczki testowe jako publiczne wydanie „testowa” (serwer runaria.pl pobiera je bez logowania)
+  publish:
+    name: Publish test builds
+    needs: [build-windows, build-linux, build-macos, build-android-apk]
+    if: >-
+      always() && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      (needs.build-windows.result == 'success' || needs.build-linux.result == 'success' ||
+       needs.build-macos.result == 'success' || needs.build-android-apk.result == 'success')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: art
+
+      - name: Package
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          RUNTIME="data modules mods init.lua otclientrc.lua cacert.pem config.ini"
+          pakuj() { # $1 katalog z binarkami, $2 nazwa zip
+            local d; d=$(mktemp -d)
+            mkdir "$d/Runaria"
+            find "$1" -maxdepth 1 -type f ! -name '*.pdb' ! -name '*.lib' ! -name '*.exp' ! -name '*.ilk' -exec cp {} "$d/Runaria/" \;
+            cp -R $RUNTIME "$d/Runaria/"
+            ( cd "$d" && zip -qr9 "$OLDPWD/out/$2" Runaria )
+          }
+          if [ -d art/windows-solution-opengl ]; then pakuj art/windows-solution-opengl Runaria-Windows.zip; fi
+          if [ -d art/windows-solution-directx ]; then pakuj art/windows-solution-directx Runaria-Windows-DirectX.zip; fi
+          if [ -d art/linux-linux-release ]; then
+            chmod +x art/linux-linux-release/otclient* || true
+            pakuj art/linux-linux-release Runaria-Linux.zip
+          fi
+          mac=$(find art -name 'otclient-macos-*-macos-release.zip' | head -1)
+          if [ -n "$mac" ]; then cp "$mac" out/Runaria-macOS.zip; fi
+          apk=$(find art -path '*android-release*' -name '*.apk' | head -1)
+          if [ -n "$apk" ]; then cp "$apk" out/Runaria-Android.apk; fi
+          ls -l out
+          test -n "$(ls out)"
+
+      - name: Upload to release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if ! gh release view testowa >/dev/null 2>&1; then
+            gh release create testowa --prerelease --target "$GITHUB_SHA" \
+              --title "Runaria - wersja testowa" --notes "Automatyczne paczki testowe klienta Runaria."
+          fi
+          gh release upload testowa out/* --clobber
+          gh release edit testowa --notes "Automatyczne paczki testowe klienta Runaria. Commit: ${GITHUB_SHA}"
