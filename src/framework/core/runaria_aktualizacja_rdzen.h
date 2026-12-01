@@ -29,6 +29,8 @@ namespace runaria
     inline constexpr std::uint64_t MAKS_RAZEM = 400ull * 1024 * 1024;
     inline constexpr std::size_t MAKS_PLIKOW = 20000;
     inline constexpr std::size_t MAKS_MANIFEST = 8u * 1024 * 1024;
+    // Tyle startów zakończonych (zamknięcie albo awaria) przed potwierdzeniem cofa wersję.
+    // Liczone po znacznikach procesów (katalog starty/), więc kilka okien gry naraz się nie liczy.
     inline constexpr int PROBY_DO_WYCOFANIA = 3;
 
     std::string sha256Hex(std::string_view dane);
@@ -67,6 +69,8 @@ namespace runaria
         int najwyzsza = 0;    // najwyższa zainstalowana wersja (ochrona przed cofnięciem)
         int proby = 0;        // starty bez potwierdzenia (wycofanie po PROBY_DO_WYCOFANIA)
         int binarkaWersja = 0; // wersja, w której podmieniono binarkę (0 = nie podmieniano)
+        std::string binarkaSha;    // SHA-256 programu wgranego przez aktualizację
+        std::string poprzedniaSha; // SHA-256 programu zachowanego jako <program>.poprzednia
         std::vector<int> zle;  // wersje wycofane po nieudanych startach, nie instalować ponownie
     };
 

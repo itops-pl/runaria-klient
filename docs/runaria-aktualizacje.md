@@ -36,10 +36,18 @@
    - restart.
 6. Każdy start (C++, przed `init.lua`): wersja z katalogu użytkownika jest podpinana tylko po ponownym sprawdzeniu
    podpisu, zgodności z programem i SHA-256 każdego pliku (plik spoza manifestu albo dowiązanie = odrzucenie).
-   Kod nigdy nie jest wykonywany z niesprawdzonego pliku. Pliki gry z folderu instalacji (`data/things`) zostają.
-7. Wycofanie: licznik startów bez potwierdzenia (`potwierdzStart` 5 s po załadowaniu modułów). Po 3 nieudanych
-   startach klient wraca do poprzedniej wersji plików, a jeśli ta wersja podmieniła program, przywraca
-   `<program>.poprzednia` i uruchamia go. Wycofana wersja trafia na listę `zle` i nie jest instalowana ponownie.
+   Kod z aktualizacji nigdy nie jest wykonywany z niesprawdzonego pliku. Pliki gry z folderu instalacji
+   (`data/things`) zostają. Klient nie ładuje już `runariarc.lua` ani paczek `*.otpkg` (mogłyby leżeć w katalogu
+   użytkownika, poza kontrolą). Katalog ustawień użytkownika nadal jest w ścieżce wyszukiwania (konfiguracja);
+   ktoś, kto może pisać do katalogu użytkownika, może też zmienić sam folder gry, więc to poza modelem zagrożeń.
+7. Wycofanie: każdy start z nakładką zostawia znacznik `starty/<pid>`, usuwany przez `potwierdzStart`
+   (5 s po załadowaniu modułów). Znacznik procesu, który już nie żyje, to nieudany start; działające okna gry
+   się nie liczą. Po 3 nieudanych startach klient wraca do poprzedniej wersji plików, a jeśli ta wersja podmieniła
+   program (i zgadza się suma zapisanego programu i kopii), przywraca `<program>.poprzednia` i uruchamia go.
+   Wycofana wersja trafia na listę `zle` i nie jest instalowana ponownie. Po ręcznej instalacji nowszej paczki
+   stan wycofania jest kasowany (suma programu nie zgadza się z zapisaną). Plik stanu chroni blokada `stan.lock`.
+   Nie da się wycofać programu, który nie dochodzi nawet do `main()` (np. brak biblioteki): wtedy pomaga tylko
+   ponowna instalacja ze strony, dlatego binarki z CI trzeba sprawdzić przed podpisem.
 
 Katalog użytkownika: Windows `%APPDATA%\runaria\runaria\aktualizacja`, Linux `~/.local/share/runaria/aktualizacja`,
 macOS `~/Library/Application Support/runaria/aktualizacja`, Android katalog aplikacji `aktualizacja`.
@@ -50,6 +58,8 @@ macOS `~/Library/Application Support/runaria/aktualizacja`, Android katalog apli
   Przejęcie serwera runaria.pl albo podsłuch TLS nie wystarczy do podsunięcia graczom kodu.
 - Przejęcie repozytorium lub CI nadal jest groźne (podpisuje się to, co zbudowało CI). Właściciel widzi
   przed podpisem numer wersji i commit, warto go zerknąć na GitHubie.
+- Odpowiedzi HTTP aktualizacji mają limit rozmiaru (manifest 8 MB, podpis 64 KB, plik = rozmiar z manifestu)
+  i nie podążają za przekierowaniami.
 - Adres aktualizacji jest wpisany w program, Lua i serwer nie mogą go zmienić. Ścieżki plików są ograniczone
   do kodu i danych klienta (bez `..`, ścieżek absolutnych, `data/things`, nazw zarezerwowanych w Windows).
 - Usunięte upstreamowe `launchCorrect()`, które uruchamiało najnowszy plik `<nazwa>-*.exe` z folderu gry bez weryfikacji.
