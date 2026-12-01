@@ -1,4 +1,5 @@
 /*
+// TEST autoaktualizacji: zmiana źródeł C++ (wymusza nową binarkę)
  * Runaria: autoaktualizacja klienta, warstwa silnika. Opis: docs/runaria-aktualizacje.md.
  */
 #include "runaria_aktualizacja.h"
