@@ -33,6 +33,7 @@
 #include <framework/core/asyncdispatcher.h>
 #include <framework/core/eventdispatcher.h>
 #include <framework/core/logger.h>
+#include <framework/core/resourcemanager.h>
 #include <nlohmann/json.hpp>
 #include <cctype>
 #include <spdlog/spdlog.h>
@@ -225,13 +226,11 @@ void LoginHttp::httpLogin(const std::string& host, const std::string& path,
     g_asyncDispatcher->detach_task(
         [this, host, path, port, email, password, token, request_id, httpLogin] {
         if (cancelled.load()) return;
+        // Runaria: bez awaryjnego przejścia z HTTPS na zwykłe HTTP. Podstawiony serwer mógłby celowo
+        // zepsuć HTTPS i odebrać hasło jawnym tekstem (atak typu downgrade).
         HttpResponse result = httpLogin
             ? this->loginHttpJson(host, path, port, email, password, token)
             : this->loginHttpsJson(host, path, port, email, password, token);
-        if (!httpLogin && (!result || result.status != Success)) {
-            if (cancelled.load()) return;
-            result = loginHttpJson(host, path, port, email, password, token);
-        }
 
         if (result && result.status == Success && parseJsonResponse(result.body)) {
             g_dispatcher.addEvent([this, request_id] {
@@ -380,9 +379,22 @@ LoginHttp::HttpResponse LoginHttp::loginHttpsJson(const std::string& host,
     client.set_logger(
         [this](const auto& req, const auto& res) { LoginHttp::Logger(req, res); });
 
-    client.set_ca_cert_path("./cacert.pem");
-    client.enable_server_certificate_verification(false);
-    client.enable_server_hostname_verification(false);
+    // Runaria: pełna weryfikacja certyfikatu i nazwy hosta (upstream ją wyłączał, co pozwalało
+    // przechwycić hasło atakiem MITM). Zaufane CA z dołączonego cacert.pem, czytanego przez system
+    // zasobów klienta, więc działa też na Androidzie (plik z paczki APK, nie ścieżka na dysku).
+    std::string caBundle;
+    try {
+        caBundle = g_resources.readFileContents("/cacert.pem");
+    } catch (...) {
+        caBundle.clear();
+    }
+    if (!caBundle.empty()) {
+        client.load_ca_cert_store(caBundle.data(), caBundle.size());
+    } else {
+        client.set_ca_cert_path("./cacert.pem");
+    }
+    client.enable_server_certificate_verification(true);
+    client.enable_server_hostname_verification(true);
 
     json body = {
         {"email", email},

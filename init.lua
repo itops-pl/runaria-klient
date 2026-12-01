@@ -3,11 +3,10 @@
 
 -- updater
 Services = {
-    --updater = "http://localhost/api/updater.php", --./updater
-    --status = "http://localhost/login.php", --./client_entergame | ./client_topmenu
-    --websites = "http://localhost/?subtopic=accountmanagement", --./client_entergame "Forgot password and/or email"
-    --createAccount = "http://localhost/clientcreateaccount.php", --./client_entergame -- createAccount.lua
-    --getCoinsUrl = "http://localhost/?subtopic=shop&step=terms", --./game_market
+    -- Runaria: konto zakłada się i odzyskuje na stronie (logowanie z 2FA idzie przez play.runaria.pl)
+    --updater = "https://runaria.pl/klient/updater", --./updater (później)
+    websites = "https://runaria.pl/account", --./client_entergame "Forgot password" i ./client_topmenu "konto"
+    getCoinsUrl = "https://runaria.pl/shop", --./game_market
     clientAssets = {
         enabled = true,
         repository = "dudantas/tibia-client",
@@ -62,44 +61,20 @@ if ENABLE_SERVERS then
     -- @table Servers_init
     --
     Servers_init = {
-
-        -- Local login server
-        ---
-        -- Configuration for local login server.
-        -- @class table
-        -- @name local_login
-        -- @field port Port used for HTTP connection
-        -- @field protocol Protocol identifier used by the application
-        -- @field httpLogin Enables HTTP-based login on the server
-        -- @field useAuthenticator Enables additional authentication layer
-        --
-        ["http://127.0.0.1/login.php"] = {
-            port = 80,
+        -- Runaria: jedyny serwer. Logowanie przez HTTPS (z weryfikacją certyfikatu) do strony,
+        -- która zwraca klucz sesji i adres świata; potem gra na porcie 7172.
+        ["https://play.runaria.pl/api/login"] = {
+            port = 443,
             protocol = 1525,
-            httpLogin = true,
-            useAuthenticator = false
-        },
-
-        -- External server
-        ---
-        -- Configuration for external server ip.net.
-        -- @class table
-        -- @name ip_net
-        -- @field port TCP port used for connection
-        -- @field protocol Protocol identifier used by the server
-        -- @field httpLogin Indicates if the server allows HTTP login
-        --
-        ["ip.net"] = {
-            port = 7171,
-            protocol = 860,
-            httpLogin = false
+            httpLogin = false,
+            useAuthenticator = true
         }
     }
 end
 
-g_app.setName("OTClient - Redemption");
-g_app.setCompactName("otclient");
-g_app.setOrganizationName("otcr");
+g_app.setName("Runaria");
+g_app.setCompactName("runaria");
+g_app.setOrganizationName("runaria");
 
 g_app.hasUpdater = function()
     return (Services.updater and Services.updater ~= "" and g_modules.getModule("updater"))
