@@ -199,8 +199,9 @@ jobs:
 
       # Runaria: stały klucz podpisu (skrypty/11-klucz-apk.sh w repo serwera). Bez sekretów APK dostaje klucz debug.
       - name: Runaria release keystore
-        # Prawdziwy klucz tylko przy push na main (nie dla PR ani ręcznych przebiegów innych gałęzi)
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        # Prawdziwy klucz tylko na main: push albo ręczne uruchomienie (workflow_dispatch wymaga prawa zapisu).
+        # Pull requesty i inne gałęzie dostają klucz debug.
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         env:
           KEYSTORE_B64: ${{ secrets.RUNARIA_ANDROID_KEYSTORE_B64 }}
         run: |
