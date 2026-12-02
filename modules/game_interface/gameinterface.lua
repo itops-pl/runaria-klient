@@ -341,7 +341,11 @@ function show()
     end
 
     addEvent(function()
-        if not limitedZoom or g_game.isGM() then
+        if g_platform.isMobile() and currentViewMode == 2 then
+            -- Runaria: na telefonie zasięg zawsze ograniczony do tego, co wysyła serwer (patrz setupViewMode)
+            gameMapPanel:setMaxZoomOut(11)
+            gameMapPanel:setLimitVisibleRange(true)
+        elseif not limitedZoom or g_game.isGM() then
             gameMapPanel:setMaxZoomOut(513)
             gameMapPanel:setLimitVisibleRange(false)
         else
@@ -1859,6 +1863,14 @@ function setupViewMode(mode)
         gameLeftExtraPanel:setVisible(false)
         gameMapPanel:setOn(true)
         gameBottomPanel:setImageColor('#ffffff88')
+        if g_platform.isMobile() then
+            -- Runaria: szeroki ekran telefonu (ok. 20:9) pokazywał więcej kratek niż wysyła serwer,
+            -- a teren poza zasięgiem rysował się jako pusta lub rozmyta plama. Mapa trzyma proporcje
+            -- i zasięg widzenia z serwera, reszta ekranu jest czarna.
+            gameMapPanel:setKeepAspectRatio(true)
+            gameMapPanel:setLimitVisibleRange(true)
+            gameMapPanel:setBackgroundColor('#000000')
+        end
     end
 
     applyMobileMargins()
