@@ -25,11 +25,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Runaria: macos-14 (też Apple Silicon, arm64), bo pula macos-15 arm64 wielokrotnie nie przydzieliła maszyny
-        os: [macos-14]
+        # Runaria: macos-26 (Apple Silicon, arm64), bo pula macos-15 arm64 wielokrotnie nie przydzieliła maszyny,
+        # a macos-14 GitHub już wycofał ("configuration macos-14-arm64 is not supported")
+        os: [macos-26]
         buildtype: [macos-release]
         include:
-          - os: macos-14
+          - os: macos-26
             triplet: arm64-osx
             cmake_build_type: Release
 
@@ -39,14 +40,9 @@ jobs:
         with:
           fetch-depth: 0
 
-      # Runaria: na macos-14 domyślny jest Xcode 15 (Apple clang 15); kod budowano dotąd clangiem z Xcode 16
-      - name: Select Xcode 16
+      - name: Show Xcode version
         shell: bash
-        run: |
-          for x in /Applications/Xcode_16.4.app /Applications/Xcode_16.3.app /Applications/Xcode_16.2.app /Applications/Xcode_16.1.app /Applications/Xcode_16.app; do
-            if [ -d "$x" ]; then sudo xcode-select -s "$x/Contents/Developer"; break; fi
-          done
-          xcodebuild -version
+        run: xcodebuild -version
 
       # Runaria: numer wydania i skrót źródeł w programie (autoaktualizacja, docs/runaria-aktualizacje.md)
       - name: Runaria build info
