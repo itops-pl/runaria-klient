@@ -612,7 +612,7 @@ bool Http::cancel(int id)
 std::shared_ptr<ix::HttpClient> g_ixHttpClient;
 // Runaria: osobne klienty do pobierania plików. Jeden asynchroniczny ix::HttpClient wykonuje żądania po kolei,
 // a grafiki gry to kilka tysięcy plików; kilka równoległych połączeń skraca pierwsze pobieranie wielokrotnie.
-constexpr size_t RUNARIA_DOWNLOAD_CLIENTS = 6;
+constexpr size_t RUNARIA_DOWNLOAD_CLIENTS = 16; // = downloadConcurrency w init.lua; nginx pozwala na 20 połączeń z IP
 std::vector<std::shared_ptr<ix::HttpClient>> g_ixDownloadClients;
 
 namespace {
