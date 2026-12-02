@@ -30,9 +30,10 @@ Services = {
         -- zapis do katalogu użytkownika (g_resources.getWriteDir()), nie do katalogu programu:
         -- Runaria.app na macOS i Program Files na Windows są tylko do odczytu
         installInWorkDir = false,
-        -- pierwszy start: pobieranie bez pytania, z paskiem postępu, kilka plików naraz
+        -- pierwszy start: pobieranie bez pytania, z paskiem postępu, 16 plików naraz (każdy plik to osobne
+        -- połączenie HTTPS, więc przy ~7 tys. małych plików liczy się równoległość; nginx pozwala na 20)
         autoDownload = true,
-        downloadConcurrency = 6,
+        downloadConcurrency = 16,
         allowedUrlPrefix = "https://runaria.pl/klient/",
         pinnedManifestSha256 = { [1525] = "5b2caa3e5709858fc60d107a213efa129b3d3d26fa78e607b763bd6f03b5dfe7" }
     }, -- ./client_assets
