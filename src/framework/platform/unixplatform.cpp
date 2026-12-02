@@ -25,6 +25,7 @@
 #include "platform.h"
 #include <cstring>
 #include <cstdlib>
+#include <string_view>
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <framework/core/logger.h>
@@ -63,6 +64,9 @@ void Platform::init(std::vector<std::string>& args)
 #else
     setDevice({ Desktop, Linux });
 #endif
+    // Runaria: podgląd interfejsu telefonu na komputerze (tylko do testów): RUNARIA_TRYB_MOBILNY=1
+    if (const char* tryb = std::getenv("RUNARIA_TRYB_MOBILNY"); tryb && std::string_view(tryb) == "1")
+        m_device.type = Mobile;
 }
 
 void Platform::processArgs(std::vector<std::string>& /*args*/)
