@@ -25,12 +25,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Runaria: macos-26 (Apple Silicon, arm64), bo pula macos-15 arm64 wielokrotnie nie przydzieliła maszyny,
-        # a macos-14 GitHub już wycofał ("configuration macos-14-arm64 is not supported")
-        os: [macos-26]
+        os: [macos-15]
         buildtype: [macos-release]
         include:
-          - os: macos-26
+          - os: macos-15
             triplet: arm64-osx
             cmake_build_type: Release
 
@@ -39,10 +37,6 @@ jobs:
         uses: actions/checkout@v6
         with:
           fetch-depth: 0
-
-      - name: Show Xcode version
-        shell: bash
-        run: xcodebuild -version
 
       # Runaria: numer wydania i skrót źródeł w programie (autoaktualizacja, docs/runaria-aktualizacje.md)
       - name: Runaria build info
