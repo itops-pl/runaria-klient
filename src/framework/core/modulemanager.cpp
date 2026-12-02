@@ -48,6 +48,9 @@ void ModuleManager::discoverModules()
         const auto& moduleFiles = g_resources.listDirectoryFiles("/" + moduleDir);
         for (const auto& moduleFile : moduleFiles) {
             if (g_resources.isFileType(moduleFile, "otmod")) {
+                // Runaria: bez modułów z katalogu użytkownika (tylko katalog kodu gry)
+                if (g_resources.isUserWriteDirFile("/" + moduleDir + "/" + moduleFile))
+                    continue;
                 if (const auto& module = discoverModule("/" + moduleDir + "/" + moduleFile)) {
                     if (module->isAutoLoad())
                         m_autoLoadModules.emplace(module->getAutoLoadPriority(), module);

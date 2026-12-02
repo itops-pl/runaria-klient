@@ -97,6 +97,16 @@ jobs:
         shell: bash
         run: bash tools/runaria/wersja.sh
 
+      # Runaria: numer wersji w zasobie VERSIONINFO Runaria.exe (src/otcicon.rc)
+      - name: Runaria version resource
+        shell: bash
+        run: |
+          set -euo pipefail
+          n="${GITHUB_RUN_NUMBER:?}"
+          [[ $n =~ ^[0-9]+$ ]]
+          printf '#pragma once\n#define RUNARIA_RC_BUILD %s\n#define RUNARIA_RC_VERSION_STR "1.0.%s"\n' "$n" "$n" > src/runaria_wersja_rc.h
+          cat src/runaria_wersja_rc.h
+
       - name: Export GitHub Actions cache environment variables
         uses: actions/github-script@v9
         with:

@@ -32,6 +32,12 @@
 #else
 #include <fmt/format.h>
 #include <ixwebsocket/IXNetSystem.h>
+#include <ixwebsocket/IXSocketTLSOptions.h>
+#include <framework/core/logger.h>
+#include <framework/core/resourcemanager.h>
+#include <filesystem>
+#include <mutex>
+#include <system_error>
 #endif
 #include <utility>
 #include <vector>
@@ -609,6 +615,41 @@ std::shared_ptr<ix::HttpClient> g_ixHttpClient;
 constexpr size_t RUNARIA_DOWNLOAD_CLIENTS = 6;
 std::vector<std::shared_ptr<ix::HttpClient>> g_ixDownloadClients;
 
+namespace {
+    // Runaria: zaufane CA z dołączonego cacert.pem (jak w httplogin.cpp) zamiast magazynu systemowego.
+    // ix z OpenSSL szuka CA "SYSTEM" w /etc/ssl, którego na Androidzie nie ma, więc HTTPS by tam nie działał.
+    std::once_flag g_runariaTlsOnce;
+
+    void applyRunariaTls()
+    {
+        std::call_once(g_runariaTlsOnce, [] {
+#ifndef _WIN32
+            // (Windows: ix z OpenSSL czyta przy "SYSTEM" magazyn certyfikatów Windows; ścieżka do pliku,
+            // np. z polskimi znakami w nazwie użytkownika, przechodziłaby przez stronę kodową ANSI)
+            if (g_resources.isUserWriteDirFile("/cacert.pem"))
+                return; // tylko plik z katalogu gry
+            std::string directory = g_resources.getRealDir("/cacert.pem");
+            if (directory.empty())
+                return;
+            if (directory.back() != '/' && directory.back() != '\\')
+                directory.push_back('/');
+            const std::string path = directory + "cacert.pem";
+            std::error_code ec;
+            if (!std::filesystem::is_regular_file(path, ec)) {
+                g_logger.warning("cacert.pem not found as a regular file ({}), using system CA store", path);
+                return;
+            }
+            ix::SocketTLSOptions tls;
+            tls.caFile = path;
+            if (g_ixHttpClient)
+                g_ixHttpClient->setTLSOptions(tls);
+            for (const auto& client : g_ixDownloadClients)
+                client->setTLSOptions(tls);
+#endif
+        });
+    }
+}
+
 void Http::init()
 {
     if (m_working.load())
@@ -1167,6 +1208,7 @@ HttpResult_ptr Http::registerOperation(const std::string& url, int& operationId)
 
 std::shared_ptr<ix::HttpRequestArgs> Http::buildRequest(const std::string& url, const std::string& verb, int timeout)
 {
+    applyRunariaTls();
     auto request = g_ixHttpClient->createRequest(url, verb);
     request->connectTimeout = timeout;
     if (m_enable_time_out_on_read_write) {

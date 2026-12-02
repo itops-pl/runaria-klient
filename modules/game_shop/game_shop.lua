@@ -253,6 +253,10 @@ function comma_value(n)
 end
 
 function buyPoints()
+    -- Runaria: adres z serwera gry tylko na runaria.pl
+    if not HTTP.isTrustedUrl(DONATION_URL) then
+        return
+    end
     g_platform.openUrl(DONATION_URL)
 end
 

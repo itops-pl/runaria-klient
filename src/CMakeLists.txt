@@ -1086,18 +1086,22 @@ else() # Linux
 endif()
 
 if(APPLE AND NOT ANDROID AND NOT WASM)
-  set(MACOSX_BUNDLE_BUNDLE_NAME "OTClient")
-  set(MACOSX_BUNDLE_DISPLAY_NAME "OTClient")
+  # Runaria: nazwa, identyfikator i wersja z CI (plik wykonywalny w pakiecie zostaje "OTClient",
+  # bo na tę ścieżkę wskazują pakowanie w CI i autoaktualizacja)
+  set(MACOSX_BUNDLE_BUNDLE_NAME "Runaria")
+  set(MACOSX_BUNDLE_DISPLAY_NAME "Runaria")
   set(MACOSX_BUNDLE_EXECUTABLE_NAME "OTClient")
-  set(MACOSX_BUNDLE_IDENTIFIER "com.otclient.otclient")
-  set(MACOSX_BUNDLE_VERSION "${VERSION}")
-  set(MACOSX_BUNDLE_SHORT_VERSION_STRING "${VERSION}")
-  set(MACOSX_BUNDLE_COPYRIGHT "Copyright © 2024")
+  set(MACOSX_BUNDLE_IDENTIFIER "pl.runaria.klient")
+  set(MACOSX_BUNDLE_VERSION "${RUNARIA_VERSION}")
+  set(MACOSX_BUNDLE_SHORT_VERSION_STRING "${RUNARIA_VERSION}")
+  set(MACOSX_BUNDLE_COPYRIGHT "Runaria")
   set(MACOSX_BUNDLE_ICON_FILE "OTClient")
-  if(DEFINED CMAKE_OSX_DEPLOYMENT_TARGET)
+  if(DEFINED CMAKE_OSX_DEPLOYMENT_TARGET AND NOT "${CMAKE_OSX_DEPLOYMENT_TARGET}" STREQUAL "")
     set(MACOSX_BUNDLE_MINIMUM_SYSTEM_VERSION "${CMAKE_OSX_DEPLOYMENT_TARGET}")
   else()
-    set(MACOSX_BUNDLE_MINIMUM_SYSTEM_VERSION "11.0")
+    # bez ustawionego celu binarka i biblioteki vcpkg są budowane pod system maszyny CI (macOS 15);
+    # wpis w Info.plist mówi to wprost, zamiast obiecywać 11.0 i padać przy starcie na starszym systemie
+    set(MACOSX_BUNDLE_MINIMUM_SYSTEM_VERSION "15.0")
   endif()
 
   set(OTCLIENT_INFO_PLIST "${CMAKE_CURRENT_BINARY_DIR}/Info.plist")

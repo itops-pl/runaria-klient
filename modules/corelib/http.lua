@@ -72,9 +72,29 @@ function HTTP.download(url, file, callback, progressCallback)
   return operation
 end
 
+-- Runaria: zewnętrzne zasoby (obrazki z newsów, sklepu, HTML) tylko przez HTTPS z runaria.pl i jej subdomen
+function HTTP.isTrustedUrl(url)
+  if type(url) ~= 'string' then
+    return false
+  end
+  local host, rest = url:match('^https://([%w%.%-]+)(.*)$')
+  if not host or (rest ~= '' and rest:sub(1, 1) ~= '/') then
+    return false
+  end
+  host = host:lower()
+  return host == 'runaria.pl' or host:sub(-#'.runaria.pl') == '.runaria.pl'
+end
+
 function HTTP.downloadImage(url, callback)
   if not g_http or not g_http.download then
     return error("HTTP.downloadImage is not supported")
+  end
+  if not HTTP.isTrustedUrl(url) then
+    g_logger.warning('HTTP.downloadImage: blocked image outside runaria.pl: ' .. tostring(url))
+    if callback then
+      callback(nil, 'blocked')
+    end
+    return
   end
   if HTTP.images[url] ~= nil then
     if callback then

@@ -68,6 +68,10 @@ public:
 
     std::string resolvePath(const std::string& path);
     std::string getRealDir(const std::string& path);
+    // Runaria: czy plik pochodzi z katalogu zapisu użytkownika (np. ~/.runaria, %APPDATA%) zamiast z katalogu kodu
+    bool isUserWriteDirFile(const std::string& fileName);
+    // Runaria: pliki, które klient wykonuje albo z których buduje interfejs (Lua, moduły, OTUI, HTML/CSS)
+    static bool isCodeFile(const std::string& fileName);
     std::string getRealPath(const std::string& path);
     std::string getBaseDir();
     std::string getUserDir();

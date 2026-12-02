@@ -566,9 +566,50 @@ void ResourceManager::readFileStream(const std::string& fileName, std::iostream&
     out.seekg(0, std::ios::beg);
 }
 
+bool ResourceManager::isCodeFile(const std::string& fileName)
+{
+    std::string lower = fileName;
+    stdext::tolower(lower);
+    for (const auto* extension : { ".lua", ".luac", ".otmod", ".otui", ".html", ".htm", ".css" }) {
+        if (lower.ends_with(extension))
+            return true;
+    }
+    return false;
+}
+
+bool ResourceManager::isUserWriteDirFile(const std::string& fileName)
+{
+    if (m_writeDir.empty())
+        return false;
+    const char* realDir = PHYSFS_getRealDir(resolvePath(fileName).c_str());
+    if (!realDir)
+        return false;
+    const auto strip = [](std::string path) {
+        stdext::replace_all(path, "\\", "/");
+        while (!path.empty() && path.back() == '/')
+            path.pop_back();
+        return path;
+    };
+    const auto real = strip(realDir);
+    const auto write = strip(m_writeDir);
+    // katalog gry wskazany wewnątrz katalogu zapisu (np. --user-dir na folder gry): to wciąż kod gry
+    const auto work = strip(m_workDir);
+    const bool workInsideWrite = !work.empty() && (work == write || work.starts_with(write + "/"));
+    if (workInsideWrite && (real == work || real.starts_with(work + "/")))
+        return false;
+    // także podkatalogi katalogu zapisu zamontowane osobno (np. <katalog zapisu>/data z grafikami)
+    return real == write || real.starts_with(write + "/");
+}
+
 std::string ResourceManager::readFileContents(const std::string& fileName)
 {
     const std::string fullPath = resolvePath(fileName);
+
+    // Runaria: kodu (Lua, moduły, OTUI, HTML/CSS) nie czytamy z katalogu użytkownika. Katalog zapisu jest
+    // w ścieżce wyszukiwania (ustawienia gracza, grafiki), ale nie jest sprawdzany podpisem jak pliki gry,
+    // więc podrzucony tam skrypt nie może się wykonać.
+    if (isCodeFile(fullPath) && isUserWriteDirFile(fullPath))
+        throw Exception("refusing to load code from the user directory: '{}'", fullPath);
 
     if (fullPath.find(AY_OBFUSCATE("/downloads")) != std::string::npos) {
         const auto dfile = g_http.getFile(fullPath.substr(10));

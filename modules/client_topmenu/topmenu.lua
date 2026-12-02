@@ -373,7 +373,8 @@ function setLinkYoutube(value)
 
     url_youtube = value
     topLeftYoutubeLink.onClick = function()
-        if url_youtube then
+        -- Runaria: link z serwera tylko na runaria.pl
+        if url_youtube and HTTP.isTrustedUrl(url_youtube) then
             g_platform.openUrl(url_youtube)
         end
     end
@@ -384,7 +385,7 @@ function setLinkDiscord(value)
 
     url_discord = value
     topLeftDiscordLink.onClick = function()
-        if url_discord then
+        if url_discord and HTTP.isTrustedUrl(url_discord) then
             g_platform.openUrl(url_discord)
         end
     end

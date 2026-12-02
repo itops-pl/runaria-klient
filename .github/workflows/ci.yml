@@ -294,7 +294,7 @@ jobs:
           if [ -d art/linux-linux-release ]; then
             chmod +x art/linux-linux-release/otclient* || true
             # preset linux-release zostawia debug_info (~190 MB); graczom wystarczy binarka bez symboli
-            strip --strip-debug art/linux-linux-release/otclient
+            strip --strip-unneeded art/linux-linux-release/otclient
             pakuj art/linux-linux-release Runaria-Linux.zip
           fi
           mac=$(find art -name 'otclient-macos-*-macos-release.zip' | head -1)

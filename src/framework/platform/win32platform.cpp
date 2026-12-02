@@ -157,8 +157,17 @@ ticks_t Platform::getFileModificationTime(std::string file)
 
 bool Platform::openUrl(std::string url, const bool now)
 {
-    if (url.find("http://") == std::string::npos && url.find("https://") == std::string::npos)
-        url.insert(0, "http://");
+    if (url.find("://") == std::string::npos)
+        url.insert(0, "https://");
+
+    // Runaria: tylko adresy http(s); wcześniej wystarczało "http://" gdziekolwiek w tekście
+    // (np. file://serwer/udzial/program.exe#http://), a ShellExecute otwiera też pliki i programy
+    if (!url.starts_with("https://") && !url.starts_with("http://"))
+        return false;
+    for (const unsigned char c : url) {
+        if (c <= 0x20 || c == 0x7F || c == '"')
+            return false;
+    }
 
     const auto& action = [url] {
         return reinterpret_cast<size_t>(ShellExecuteW(nullptr, L"open", stdext::utf8_to_utf16(url).data(), nullptr, nullptr, SW_SHOWNORMAL)) >= 32;

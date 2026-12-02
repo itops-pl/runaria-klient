@@ -1,1 +1,33 @@
 IDI_ICON1    ICON  DISCARDABLE    "otcicon.ico"
+
+// Runaria: version info shown in Runaria.exe properties
+#include <winver.h>
+#include "runaria_wersja_rc.h"
+
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION 1,0,RUNARIA_RC_BUILD,0
+ PRODUCTVERSION 1,0,RUNARIA_RC_BUILD,0
+ FILEFLAGSMASK 0x3fL
+ FILEFLAGS 0x0L
+ FILEOS VOS_NT_WINDOWS32
+ FILETYPE VFT_APP
+ FILESUBTYPE VFT2_UNKNOWN
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "041504b0"
+        BEGIN
+            VALUE "CompanyName", "Runaria"
+            VALUE "FileDescription", "Runaria"
+            VALUE "FileVersion", RUNARIA_RC_VERSION_STR
+            VALUE "InternalName", "Runaria"
+            VALUE "OriginalFilename", "Runaria.exe"
+            VALUE "ProductName", "Runaria"
+            VALUE "ProductVersion", RUNARIA_RC_VERSION_STR
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0415, 1200
+    END
+END

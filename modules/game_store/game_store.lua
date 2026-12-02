@@ -27,7 +27,8 @@ local currentIndex = 1
 GameStore = {}
 -- == Enums ==--
 GameStore.website = {
-    WEBSITE_GETCOINS = "https://github.com/mehah/otclient",
+    -- Runaria: doładowanie monet na stronie Runarii (Services.getCoinsUrl w init.lua)
+    WEBSITE_GETCOINS = (Services and Services.getCoinsUrl) or "https://runaria.pl/shop",
     --IMAGES_URL =  "http://localhost/images/store/" --./game_store --https://docs.opentibiabr.com/opentibiabr/downloads/website-applications/applications#store-for-client-13-1
 }
 

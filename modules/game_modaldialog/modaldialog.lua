@@ -118,6 +118,15 @@ local function applyFinalHeight(ui, messageLabel, additionalHeight)
     controllerModal:findWidget('#choiceList'):setWidth(ui:getWidth() * 0.9) -- html not work "Width:100%"
 end
 
+-- Runaria: tekst z serwera (opis, wybory, przyciski) jako zwykły tekst w HTML. Klient wykonuje Lua
+-- z atrybutów on*, <script> i {{...}}, więc gracz mógłby przemycić kod w nazwie wyświetlanej w oknie.
+local function plainToHtml(text)
+    text = tostring(text or '')
+    text = text:gsub('[{}]', '')
+    text = text:gsub('&', '&amp;'):gsub('<', '&lt;'):gsub('>', '&gt;'):gsub('"', '&quot;'):gsub("'", '&#39;')
+    return text
+end
+
 function onModalDialog(id, title, message, buttons, enterButton, escapeButton, choices, priority)
     destroyWindow()
 
@@ -143,7 +152,7 @@ function onModalDialog(id, title, message, buttons, enterButton, escapeButton, c
     local confirmKeysEnabledAt = g_clock.millis() + 180
     local firstChoiceWidget = nil
     ui:setTitle(title)
-    messageLabel:html(message)
+    messageLabel:html(plainToHtml(message))
     local labelHeight = nil
     local buttonsWidth = 0
     local choicesCount = #choices
@@ -154,7 +163,7 @@ function onModalDialog(id, title, message, buttons, enterButton, escapeButton, c
             local choiceName = choices[i][2]
             local displayName = shortText(choiceName, MAX_CHOICE_TEXT)
             local choiceHtml = string.format('<div class="choice-item" style="width: %d;" data-choice-id="%d">%s</div>',
-                MINIMUM_WIDTH, choiceId, displayName)
+                MINIMUM_WIDTH, tonumber(choiceId) or 0, plainToHtml(displayName))
             local choiceWidget = controllerModal:createWidgetFromHTML(choiceHtml, choiceList)
             if choiceWidget then
                 choiceWidget.choiceId = choiceId
@@ -180,7 +189,7 @@ function onModalDialog(id, title, message, buttons, enterButton, escapeButton, c
     for i = #buttons, 1, -1 do
         local buttonId = buttons[i][1]
         local buttonText = buttons[i][2]
-        local buttonHtml = string.format('<button class="modal-button">%s</button>', buttonText)
+        local buttonHtml = string.format('<button class="modal-button">%s</button>', plainToHtml(buttonText))
         local button = controllerModal:createWidgetFromHTML(buttonHtml, buttonsPanel)
 
         if button then

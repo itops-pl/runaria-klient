@@ -14,7 +14,7 @@ UIWidget
       size: 130 20
       margin-bottom: 10
       margin-right: 10
-      @onClick: g_platform.openUrl("https://github.com/mehah/otclient/wiki")
+      @onClick: g_platform.openUrl("https://runaria.pl")
 
     QtButton
       !text: tr('Info')
@@ -24,7 +24,7 @@ UIWidget
       anchors.top: prev.bottom
       anchors.left: parent.left
 
-      @onClick: g_platform.openUrl("https://github.com/mehah/otclient/wiki")
+      @onClick: g_platform.openUrl("https://runaria.pl")
 
   SmallReversedQtPanel
     anchors.left: parent.left

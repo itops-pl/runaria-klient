@@ -28,7 +28,9 @@ function importResources(dir, type, device)
     local path = '/' .. dir .. '/'
     local files = g_resources.listDirectoryFiles(path, true, false, true)
     for _, file in pairs(files) do
-        if g_resources.isFileType(file, type) and file ~= '/styles/0-vars.otui' then
+        -- Runaria: bez stylów, czcionek i efektów z katalogu użytkownika (tylko katalog kodu gry)
+        local fromUserDir = g_resources.isUserWriteDirFile and g_resources.isUserWriteDirFile(file)
+        if not fromUserDir and g_resources.isFileType(file, type) and file ~= '/styles/0-vars.otui' then
             resourceLoaders[type](file)
         end
     end

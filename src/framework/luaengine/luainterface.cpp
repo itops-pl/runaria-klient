@@ -822,6 +822,17 @@ void LuaInterface::createLuaState()
     rawSeti(5);
     pop(2);
 
+    // Runaria: require tylko przez loader klienta (PhysFS, z kontrolą katalogu użytkownika), bez szukania
+    // plików .lua/.so/.dll w bieżącym katalogu i bez ładowania bibliotek natywnych z Lua
+    getGlobal("package");
+    pushString("");
+    setField("path");
+    pushString("");
+    setField("cpath");
+    pushNil();
+    setField("loadlib");
+    pop();
+
     // replace dofile
     pushCFunction(&LuaInterface::lua_dofile);
     setGlobal("dofile");
@@ -1413,6 +1424,10 @@ void LuaInterface::loadFiles(const std::string& directory, const bool recursive,
             continue;
 
         if (!contains.empty() && fileName.find(contains) == std::string::npos)
+            continue;
+
+        // Runaria: dofiles (np. tłumaczenia z /locales) pomija pliki z katalogu użytkownika
+        if (g_resources.isUserWriteDirFile(fullPath))
             continue;
 
         try {

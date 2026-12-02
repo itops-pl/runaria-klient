@@ -338,3 +338,17 @@ CMakeUserPresets.json
 
 # Runaria: generowane w CI (tools/runaria/wersja.sh)
 src/framework/core/runaria_wersja_gen.h
+
+# Runaria: dawne .gitignore z data/things, data/sounds i mods (żeby nie trafiały do paczek gry)
+/data/things/*
+!/data/things/README.md
+/data/sounds/*
+!/data/sounds/README.md
+/mods/*
+!/mods/README.txt
+!/mods/client_mods/
+!/mods/client_profiles/
+!/mods/client_textedit/
+!/mods/game_buttons/
+!/mods/game_itemselector/
+!/mods/game_tasks/

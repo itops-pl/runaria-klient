@@ -27,6 +27,10 @@
 #if __has_include(<runaria_version.h>)
 #include <runaria_version.h>
 #endif
+// Runaria: budowa Windows idzie przez projekt Visual Studio (bez CMake), wtedy numer z tools/runaria/wersja.sh
+#if !defined(RUNARIA_VERSION) && __has_include("runaria_wersja_gen.h")
+#include "runaria_wersja_gen.h"
+#endif
 
 #define ADD_QUOTES_HELPER(s) #s
 #define ADD_QUOTES(s) ADD_QUOTES_HELPER(s)
@@ -234,8 +238,10 @@ std::string Application::getBuildRevision()
 }
 std::string Application::getVersion()
 {
-#ifdef RUNARIA_VERSION
+#if defined(RUNARIA_VERSION)
     return RUNARIA_VERSION;
+#elif defined(RUNARIA_WERSJA)
+    return "1.0." + std::to_string(RUNARIA_WERSJA);
 #else
     return ADD_QUOTES(GIT_VERSION);
 #endif

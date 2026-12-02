@@ -25,6 +25,9 @@
 #include "platform.h"
 #include <cstring>
 #include <cstdlib>
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <framework/core/logger.h>
 #include <fstream>
 #include <unistd.h>
 #include <framework/stdext/stdext.h>
@@ -149,17 +152,58 @@ ticks_t Platform::getFileModificationTime(std::string file)
     return 0;
 }
 
+namespace {
+    // Runaria: adres tylko http(s) bez znaków sterujących, spacji i cudzysłowów
+    bool isSafeUrl(const std::string& url)
+    {
+        if (!url.starts_with("https://") && !url.starts_with("http://"))
+            return false;
+        for (const unsigned char c : url) {
+            if (c <= 0x20 || c == 0x7F || c == '"' || c == '\'' || c == '`' || c == '\\')
+                return false;
+        }
+        return true;
+    }
+
+    // Runaria: uruchomienie programu z jednym argumentem bez powłoki (wcześniej system("xdg-open " + url),
+    // więc adres ze średnikiem z serwera mógł wykonać polecenie). Podwójny fork, żeby nie zostawiać zombie.
+    bool spawnDetached(const char* program, const std::string& argument)
+    {
+        const pid_t pid = fork();
+        if (pid < 0)
+            return false;
+        if (pid == 0) {
+            if (fork() == 0) {
+                char* const argv[] = { const_cast<char*>(program), const_cast<char*>(argument.c_str()), nullptr };
+                execvp(program, argv);
+                _exit(127);
+            }
+            _exit(0);
+        }
+        int status = 0;
+        waitpid(pid, &status, 0);
+        return true;
+    }
+
+#if defined(__APPLE__)
+    constexpr const char* OPEN_PROGRAM = "/usr/bin/open";
+#else
+    constexpr const char* OPEN_PROGRAM = "xdg-open";
+#endif
+}
+
 bool Platform::openUrl(std::string url, bool now)
 {
-    if(url.find("http://") == std::string::npos && url.find("https://") == std::string::npos)
-        url.insert(0, "http://");
+    if (url.find("://") == std::string::npos)
+        url.insert(0, "https://");
+
+    if (!isSafeUrl(url)) {
+        g_logger.warning("Refusing to open unsafe URL: {}", url);
+        return false;
+    }
 
     const auto& action = [url] {
-#if defined(__APPLE__)
-        return system(fmt::format("open {}", url).c_str()) == 0;
-#else
-        return system(fmt::format("xdg-open {}", url).c_str()) == 0;
-#endif
+        return spawnDetached(OPEN_PROGRAM, url);
     };
 
     if (now)
@@ -173,7 +217,7 @@ bool Platform::openUrl(std::string url, bool now)
 bool Platform::openDir(std::string path, bool now)
 {
     const auto& action = [path] {
-        return system(fmt::format("xdg-open {}", path).c_str()) == 0;
+        return spawnDetached(OPEN_PROGRAM, path);
     };
 	
     if(now)
