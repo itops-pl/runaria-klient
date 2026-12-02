@@ -24,7 +24,7 @@ ZAREZERWOWANE = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)),
 BINARKI = {  # platforma: (paczka, ścieżka w paczce)
     "windows": ("Runaria-Windows.zip", "Runaria/Runaria.exe"),
     "windows-dx": ("Runaria-Windows-DirectX.zip", "Runaria/Runaria.exe"),
-    "linux": ("Runaria-Linux.zip", "Runaria/otclient"),
+    # Linux: tylko do testów wewnętrznych, gracze nie dostają paczki ani aktualizacji
     "macos": ("Runaria-macOS.zip", "Runaria.app/Contents/MacOS/OTClient"),
 }
 
