@@ -2,6 +2,20 @@ local ownBattleSubChannelsSaved = nil
 local otherPlayersSubChannelsSaved = nil
 local consoleMessagesSubChannelsSaved = nil
 
+-- Runaria: skala interfejsu na telefonie dobierana do ekranu. Krótszy bok ma mieć ok. 440 punktów:
+-- tyle potrzebują okna gry, a przyciski i napisy są wtedy czytelne pod palcem. Wcześniej skala była
+-- stała (1,5x), więc na ekranach 1080p i większych interfejs wychodził jak na komputerze.
+local RUNARIA_HUD_TARGET = 440
+local function runariaAutoHudScale()
+    local size = g_window.getSize()
+    local short = math.min(size.width or 0, size.height or 0)
+    if short < 240 then
+        return 1.5 -- okno jeszcze bez rozmiaru: dotychczasowa wartość
+    end
+    local scale = math.floor(short / RUNARIA_HUD_TARGET * 4 + 0.5) / 4
+    return math.max(1, math.min(scale, 4))
+end
+
 return {
     vsync                             = {
         value = true,
@@ -450,21 +464,33 @@ return {
     },
     hudScale                          = {
         event = nil,
-        value = g_platform.isMobile() and 2 or 0,
+        -- Runaria: 0 na telefonie = skala automatyczna (patrz runariaAutoHudScale)
+        value = 0,
         action = function(value, options, controller, panels, extraWidgets)
-            value = value / 2
+            local auto = g_platform.isMobile() and value == 0
+            local function scale()
+                if auto then
+                    return runariaAutoHudScale()
+                end
+                return math.max(value / 2 + 0.5, 1)
+            end
 
             if options.hudScale.event ~= nil then
                 removeEvent(options.hudScale.event)
             end
 
             options.hudScale.event = scheduleEvent(function()
-                g_app.setHUDScale(math.max(value + 0.5, 1))
+                -- rozmiar ekranu czytany dopiero tutaj: przy starcie na Androidzie okno bywa jeszcze puste
+                g_app.setHUDScale(scale())
                 options.hudScale.event = nil
             end, 250)
 
             local hudWidget = panels.interfaceHUD:recursiveGetChildById('hudScale')
-            hudWidget:setText(string.format('HUD Scale: %sx', math.max(value + 0.5, 1)))
+            if auto then
+                hudWidget:setText(string.format('HUD Scale: auto (%sx)', scale()))
+            else
+                hudWidget:setText(string.format('HUD Scale: %sx', scale()))
+            end
         end
     },
     creatureInformationScale          = {

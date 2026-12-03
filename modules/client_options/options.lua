@@ -289,6 +289,20 @@ local function setupComboBox()
 end
 
 local function setup()
+    -- Runaria: telefony z zapisaną starą stałą skalą (1,5x) przechodzą raz na skalę automatyczną
+    if g_platform.isMobile() and not g_settings.getBoolean('runariaAutoHudScale', false) then
+        g_settings.set('hudScale', 0)
+        g_settings.set('runariaAutoHudScale', true)
+    end
+    -- Runaria: na telefonie skrajne lewe położenie suwaka (0) to skala automatyczna
+    if g_platform.isMobile() and panels.interfaceHUD then
+        local hudScaleLabel = panels.interfaceHUD:recursiveGetChildById('hudScale')
+        local bar = hudScaleLabel and hudScaleLabel:recursiveGetChildById('valueBar')
+        if bar then
+            bar:setMinimum(0)
+        end
+    end
+
     panels.gameMapPanel = modules.game_interface.getMapPanel()
 
     setupComboBox()

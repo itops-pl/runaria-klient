@@ -77,6 +77,23 @@ local function updateZoomButtons()
     end
 end
 
+-- Runaria: na telefonie pasek ma szerokość ekranu. Stałe 1020 punktów nie mieści się,
+-- odkąd interfejs jest powiększany do rozmiaru ekranu (skrajne przyciski wychodziły poza ekran).
+local function anchorTopMenuNormal()
+    if g_platform.isMobile() then
+        topMenu:addAnchor(AnchorLeft, 'parent', AnchorLeft)
+        topMenu:addAnchor(AnchorRight, 'parent', AnchorRight)
+    else
+        topMenu:addAnchor(AnchorHorizontalCenter, 'parent', AnchorHorizontalCenter)
+        topMenu:setWidth(1020)
+    end
+end
+
+-- Runaria: poziom przycisków +/- liczony z bieżącej skali (także automatycznej), w krokach co 0,25x
+local function currentZoomLevel()
+    return (g_window.getDisplayDensity() - 0.5) * 2
+end
+
 local function setZoom(value)
     local oldValue = zoomLevel
     zoomLevel = math.max(1.5, math.min(6, value))
@@ -97,6 +114,11 @@ function init()
     })
 
     topMenu = g_ui.displayUI('topmenu')
+    if g_platform.isMobile() then
+        topMenu:breakAnchors()
+        topMenu:addAnchor(AnchorTop, 'parent', AnchorTop)
+        anchorTopMenuNormal()
+    end
 
     topLeftButtonsPanel = topMenu:getChildById('topLeftButtonsPanel')
     topLeftTogglesPanel = topMenu:getChildById('topLeftTogglesPanel')
@@ -129,12 +151,12 @@ function init()
     if g_platform.isMobile() then
         zoomInButton = modules.client_topmenu.addLeftToggleButton('zoomInButton', 'Zoom In',
             '/images/topbuttons/zoomin', function()
-                setZoom(zoomLevel + 0.5)
+                setZoom(currentZoomLevel() + 0.5)
             end)
 
         zoomOutButton = modules.client_topmenu.addLeftToggleButton('zoomOutButton', 'Zoom Out',
             '/images/topbuttons/zoomout', function()
-                setZoom(zoomLevel - 0.5)
+                setZoom(currentZoomLevel() - 0.5)
             end)
         updateZoomButtons()
     end
@@ -527,9 +549,8 @@ function extendedView(extendedView)
         if g_game.isOnline() then
             topMenu:hide()
         end
-        topMenu:addAnchor(AnchorHorizontalCenter, 'parent', AnchorHorizontalCenter)
+        anchorTopMenuNormal()
         modules.game_interface.getRootPanel():addAnchor(AnchorTop, 'parent', AnchorTop)
-        topMenu:setWidth(1020)
         topMenu.topLeftDiscord:setWidth(110)
         topMenu.topLeftYoutube:setWidth(100)
         topMenu.topLeftOnlinePlayers:show()
