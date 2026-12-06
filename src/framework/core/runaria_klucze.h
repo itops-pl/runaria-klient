@@ -3,8 +3,8 @@
  * (https://runaria.pl/klient/aktualizacja/manifest.json + manifest.sig, ssh-keygen -Y sign,
  * przestrzeń nazw "runaria-aktualizacja").
  *
- * Wpis = drugie pole pliku *.pub klucza ssh-ed25519 (base64). Prywatna część zostaje
- * u właściciela (offline): nie trafia do repozytorium, CI ani na serwer WWW.
+ * Wpis = drugie pole pliku *.pub klucza ssh-ed25519 (base64). Prywatna część nie trafia
+ * do repozytorium, CI ani na serwer WWW (klucz serwera: root, 600, poza kontenerami).
  * Bez żadnego klucza autoaktualizacja jest wyłączona.
  * Zmiana klucza: dopisz nowy, wydaj wersję podpisaną starym, dopiero potem usuń stary.
  */
@@ -13,5 +13,6 @@
 #include <string_view>
 
 inline constexpr std::string_view RUNARIA_KLUCZE_AKTUALIZACJI[] = {
-    "", // tu wkleić klucz właściciela (ssh-ed25519 AAAA... -> sama część AAAA...)
+    // klucz serwera runaria.pl (decyzja właściciela 2026-12-06), prywatna część tylko w /etc/runaria/aktualizacja
+    "AAAAC3NzaC1lZDI1NTE5AAAAIIdeBMs0iShFwxxvkB6ssv0QqjYRqueCZjhRqYMl7nz4",
 };
