@@ -155,7 +155,14 @@ int main(const int argc, const char* argv[])
     // find script init.lua and run it
     ALOGD("main: discovering work dir...");
     if (!g_resources.discoverWorkDir("init.lua"))
-        g_logger.fatal("Unable to find work directory, the application cannot be initialized.");
+        // Runaria: najczęściej gracz uruchomił Runaria.exe prosto z archiwum ZIP, bez rozpakowania.
+        // Polskie litery jako bajty UTF-8 (\x..), bo MSVC czyta źródła bez /utf-8 w stronie kodowej systemu.
+        g_logger.fatal("Nie znaleziono plik\xC3\xB3w gry obok Runaria.exe.\n"
+                       "Rozpakuj ca\xC5\x82" "e archiwum ZIP ze strony runaria.pl (prawy przycisk > Wyodr\xC4\x99" "bnij wszystkie) "
+                       "i uruchom Runaria.exe z rozpakowanego folderu, nie z wn\xC4\x99trza archiwum.\n\n"
+                       "Game files not found next to Runaria.exe.\n"
+                       "Extract the whole ZIP archive from runaria.pl (right-click > Extract All) "
+                       "and run Runaria.exe from the extracted folder, not from inside the archive.");
     ALOGD("main: work dir found: %s", g_resources.getWorkDir().c_str());
 
     // Runaria: zweryfikowane pliki z autoaktualizacji (nakładka przed katalogiem instalacji)

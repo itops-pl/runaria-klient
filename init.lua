@@ -126,13 +126,23 @@ end
 if KATALOG_KODU ~= g_resources.getWorkDir() then
     g_resources.addSearchPath(g_resources.getWorkDir() .. 'data', true)
 end
+-- Runaria: zrozumiały komunikat dla gracza, który rozpakował archiwum tylko częściowo
+local function brakFolderuGry(folder)
+    g_logger.fatal(('Brakuje folderu "%s" obok Runaria.exe, gra jest rozpakowana niekompletnie.\n' ..
+        'Usuń ten folder gry, rozpakuj całe archiwum ZIP ze strony runaria.pl ' ..
+        '(prawy przycisk > Wyodrębnij wszystkie) i uruchom Runaria.exe z rozpakowanego folderu.\n\n' ..
+        'The "%s" folder is missing next to Runaria.exe, the game was not fully extracted.\n' ..
+        'Delete this game folder, extract the whole ZIP archive from runaria.pl ' ..
+        '(right-click > Extract All) and run Runaria.exe from the extracted folder.'):format(folder, folder))
+end
+
 if not g_resources.addSearchPath(KATALOG_KODU .. 'data', true) then
-    g_logger.fatal('Unable to add data directory to the search path.')
+    brakFolderuGry('data')
 end
 
 -- add modules directory to the search path
 if not g_resources.addSearchPath(KATALOG_KODU .. 'modules', true) then
-    g_logger.fatal('Unable to add modules directory to the search path.')
+    brakFolderuGry('modules')
 end
 
 g_html.addGlobalStyle('/data/styles/html.css')

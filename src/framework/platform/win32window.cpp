@@ -884,7 +884,9 @@ void WIN32Window::hideMouse()
 
 void WIN32Window::displayFatalError(const std::string_view message)
 {
-    MessageBoxW(m_window, stdext::latin1_to_utf16(message).data(), L"FATAL ERROR", MB_OK | MB_ICONERROR);
+    // Runaria: komunikaty z Lua i C++ są w UTF-8 (polskie znaki), latin1 tylko jako zapas
+    const auto text = stdext::is_valid_utf8(message) ? stdext::utf8_to_utf16(message) : stdext::latin1_to_utf16(message);
+    MessageBoxW(m_window, text.c_str(), L"Runaria", MB_OK | MB_ICONERROR);
 }
 
 int WIN32Window::internalLoadMouseCursor(const ImagePtr& image, const Point& hotSpot)
