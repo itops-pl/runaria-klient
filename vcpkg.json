@@ -31,7 +31,19 @@
     "bshoshany-thread-pool",
     "fmt",
     {
+      "$comment": "Runaria: OpenSSL zamiast domyślnego mbedTLS na Windows. mbedTLS 3.6 z vcpkg nie ma MBEDTLS_THREADING_C, a kilka klientów ix robi handshake TLS w osobnych wątkach naraz (wspólny stan PSA), co psuło handshake i wywracało klienta przy pobieraniu grafiki (1.0.37). OpenSSL jest już zależnością (logowanie przez cpp-httplib).",
       "name": "ixwebsocket",
+      "default-features": false,
+      "features": [
+        {
+          "name": "openssl",
+          "platform": "!osx & !ios"
+        },
+        {
+          "name": "sectransp",
+          "platform": "osx | ios"
+        }
+      ],
       "platform": "!wasm32"
     },
     "spdlog",

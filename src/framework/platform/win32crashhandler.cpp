@@ -123,10 +123,13 @@ void Stacktrace(LPEXCEPTION_POINTERS e, std::stringstream& ss)
         pSym->SizeOfStruct = sizeof(IMAGEHLP_SYMBOL);
         pSym->MaxNameLength = 254;
 
+        // Runaria: przesunięcie względem początku modułu (RVA), żeby adres dało się odczytać z PDB
+        // (Runaria-symbole.zip z wydania); bez PDB obok exe nazwy funkcji poniżej są przypadkowe.
+        const std::string rva = dwModBase ? fmt::format(" +0x{:X}", sf.AddrPC.Offset - dwModBase) : std::string();
         if (SymGetSymFromAddr(process, sf.AddrPC.Offset, &Disp, pSym))
-            ss << fmt::format("    {}: {}({}+{:#x}) [0x{:016X}]\n", count, modname, pSym->Name, Disp, sf.AddrPC.Offset);
+            ss << fmt::format("    {}: {}{} ({}+{:#x}) [0x{:016X}]\n", count, modname, rva, pSym->Name, Disp, sf.AddrPC.Offset);
         else
-            ss << fmt::format("    {}: {} [0x{:016X}]\n", count, modname, sf.AddrPC.Offset);
+            ss << fmt::format("    {}: {}{} [0x{:016X}]\n", count, modname, rva, sf.AddrPC.Offset);
         ++count;
     }
 }

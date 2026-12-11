@@ -291,6 +291,13 @@ jobs:
           }
           if [ -d art/windows-solution-opengl ]; then pakuj art/windows-solution-opengl Runaria-Windows.zip; fi
           if [ -d art/windows-solution-directx ]; then pakuj art/windows-solution-directx Runaria-Windows-DirectX.zip; fi
+          # Runaria: symbole (PDB) obu wersji Windows do odczytu raportów awarii (adres "Runaria.exe +0x..." w raporcie).
+          # Repo jest publiczne, więc PDB nic nowego nie ujawnia. Serwer ich nie publikuje graczom.
+          mkdir -p sym
+          for v in opengl directx; do
+            for p in art/windows-solution-$v/*.pdb; do [ -e "$p" ] && cp "$p" "sym/$v-$(basename "$p")"; done
+          done
+          if ls sym/*.pdb >/dev/null 2>&1; then ( cd sym && zip -q9 ../out/Runaria-symbole.zip ./*.pdb ); fi
           # Runaria: bez paczki Linux dla graczy (klient na Linuxa wycofany). Paczka testowa tylko do testów
           # interfejsu na serwerze (np. RUNARIA_TRYB_MOBILNY=1); skrypt 09 jej nie publikuje.
           if [ -d art/linux-linux-release ]; then
