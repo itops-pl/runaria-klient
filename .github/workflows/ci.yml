@@ -96,6 +96,12 @@ jobs:
         with:
           filters: |
             compile:
+              # Runaria: zmiany Lua i danych też budują paczki i aktualizację (publish potrzebuje binarek z przebiegu)
+              - "modules/**"
+              - "mods/**"
+              - "data/**"
+              - "init.lua"
+              - "otclientrc.lua"
               - "src/**"
               - "tests/**"
               - "cmake/**"
