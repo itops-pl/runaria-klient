@@ -66,11 +66,13 @@ local function zakoncz(tresc)
   pcall(function() g_resources.deleteFile(PLIK) end)
 end
 
+-- Plik usuwamy dopiero po przyjęciu raportu przez serwer. Gdy wysyłka się nie uda, gra zapyta znowu przy
+-- następnym starcie (zgoda jest za każdym razem osobna).
 local function wyslij(tresc)
   local raport = oczysc(ostatnieRaporty(tresc))
-  zakoncz(tresc)
+  zamknijOkno()
   if raport == '' or not HTTP or not HTTP.postJSON then
-    return
+    return zakoncz(tresc)
   end
   local dane = {
     wersja = (tostring(g_app.getVersion() or ''):gsub('[^%w%.%+%- ]', '')):sub(1, 32),
@@ -82,6 +84,7 @@ local function wyslij(tresc)
       g_logger.warning('Raport awarii nie został wysłany: ' .. tostring(err))
     else
       g_logger.info('Raport awarii wysłany.')
+      zakoncz(tresc)
     end
   end)
 end
@@ -108,7 +111,7 @@ local function sprawdz()
       { text = tr('Send'), callback = tak },
       { text = tr('Do not send'), callback = nie },
       anchor = AnchorHorizontalCenter
-    }, tak, nie)
+    }, nil, nie) -- Enter nic nie wysyła: gracz mógł właśnie wpisywać hasło, zgoda tylko przyciskiem
 end
 
 function init()
