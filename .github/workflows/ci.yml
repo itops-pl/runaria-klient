@@ -18,6 +18,7 @@ on:
       - "vcpkg.json"
       - "vcpkg-configuration.json"
       - "overlay-ports/**"
+      - "overlay-triplets/**"
       - "CMakeLists.txt"
       - "CMakePresets.json"
       - "Dockerfile"
@@ -51,6 +52,7 @@ on:
       - "vcpkg.json"
       - "vcpkg-configuration.json"
       - "overlay-ports/**"
+      - "overlay-triplets/**"
       - "CMakeLists.txt"
       - "CMakePresets.json"
       - "Dockerfile"
@@ -109,6 +111,7 @@ jobs:
               - "vcpkg.json"
               - "vcpkg-configuration.json"
               - "overlay-ports/**"
+              - "overlay-triplets/**"
               - "CMakeLists.txt"
               - "CMakePresets.json"
               - ".yamllint.yaml"
@@ -125,6 +128,7 @@ jobs:
               - "vcpkg.json"
               - "vcpkg-configuration.json"
               - "overlay-ports/**"
+              - "overlay-triplets/**"
               - "CMakeLists.txt"
               - "CMakePresets.json"
               - ".github/workflows/ci.yml"
@@ -138,6 +142,7 @@ jobs:
               - "vcpkg.json"
               - "vcpkg-configuration.json"
               - "overlay-ports/**"
+              - "overlay-triplets/**"
               - "build_luajit_android.sh"
               - "setup_android_deps.sh"
               - ".github/workflows/ci.yml"
@@ -151,6 +156,7 @@ jobs:
               - "vcpkg.json"
               - "vcpkg-configuration.json"
               - "overlay-ports/**"
+              - "overlay-triplets/**"
               - "CMakeLists.txt"
               - "CMakePresets.json"
               - ".yamllint.yaml"
@@ -166,6 +172,7 @@ jobs:
               - "vcpkg.json"
               - "vcpkg-configuration.json"
               - "overlay-ports/**"
+              - "overlay-triplets/**"
               - "CMakeLists.txt"
               - ".yamllint.yaml"
               - ".github/workflows/ci.yml"
@@ -311,7 +318,8 @@ jobs:
             strip --strip-debug art/linux-linux-release/otclient
             pakuj art/linux-linux-release Runaria-Linux-test.zip
           fi
-          mac=$(find art -name 'otclient-macos-*-macos-release.zip' | head -1)
+          mac=$(find art -name 'otclient-macos-15-macos-release.zip' | head -1)
+          [ -n "$mac" ] || mac=$(find art -name 'otclient-macos-*-macos-release.zip' | head -1)
           if [ -n "$mac" ]; then cp "$mac" out/Runaria-macOS.zip; fi
           apk=$(find art -path '*android-release*' -name '*.apk' | head -1)
           if [ -n "$apk" ]; then cp "$apk" out/Runaria-Android.apk; fi

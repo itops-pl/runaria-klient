@@ -19,16 +19,22 @@ jobs:
     runs-on: ${{ matrix.os }}
 
     concurrency:
-      group: otclient-${{ github.workflow }}-${{ github.ref }}-${{ matrix.buildtype }}
+      # Runaria: system w grupie, żeby zadanie na macos-15 nie anulowało zadania na macos-26 z tego samego przebiegu
+      group: otclient-${{ github.workflow }}-${{ github.ref }}-${{ matrix.os }}-${{ matrix.buildtype }}
       cancel-in-progress: true
 
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15]
+        # Runaria: dwie niezależne pule maszyn (arm64). GitHub bywa bez wolnej maszyny macOS ("not acquired by Runner"),
+        # wystarczy że jedna zadziała; publikacja bierze macos-15, a gdy go brak, macos-26.
+        os: [macos-15, macos-26]
         buildtype: [macos-release]
         include:
           - os: macos-15
+            triplet: arm64-osx
+            cmake_build_type: Release
+          - os: macos-26
             triplet: arm64-osx
             cmake_build_type: Release
 
@@ -109,6 +115,8 @@ jobs:
             -DCMAKE_BUILD_TYPE="${CMAKE_BUILD_TYPE}" \
             -DCMAKE_TOOLCHAIN_FILE=$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake \
             -DVCPKG_TARGET_TRIPLET="${VCPKG_TARGET_TRIPLET}" \
+            -DVCPKG_OVERLAY_TRIPLETS="${GITHUB_WORKSPACE}/overlay-triplets" \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0 \
             -DTOGGLE_BIN_FOLDER=ON \
             -DOPTIONS_ENABLE_IPO=OFF \
             -DOTCLIENT_BUILD_TESTS=OFF \
