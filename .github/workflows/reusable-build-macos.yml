@@ -15,27 +15,36 @@ env:
 jobs:
   build:
     if: ${{ github.event_name == 'push' || !github.event.pull_request.draft }}
-    name: ${{ matrix.os }}-${{ matrix.buildtype }}
+    name: ${{ matrix.os }}-${{ matrix.triplet }}-${{ matrix.buildtype }}
     runs-on: ${{ matrix.os }}
 
     concurrency:
-      # Runaria: system w grupie, żeby zadanie na macos-15 nie anulowało zadania na macos-26 z tego samego przebiegu
-      group: otclient-${{ github.workflow }}-${{ github.ref }}-${{ matrix.os }}-${{ matrix.buildtype }}
+      # Runaria: system i triplet w grupie, żeby zadania z tego samego przebiegu nie anulowały się nawzajem
+      group: otclient-${{ github.workflow }}-${{ github.ref }}-${{ matrix.os }}-${{ matrix.triplet }}-${{ matrix.buildtype }}
       cancel-in-progress: true
 
     strategy:
       fail-fast: false
       matrix:
-        # Runaria: dwie niezależne pule maszyn (arm64). GitHub bywa bez wolnej maszyny macOS ("not acquired by Runner"),
-        # wystarczy że jedna zadziała; publikacja bierze macos-15, a gdy go brak, macos-26.
-        os: [macos-15, macos-26]
-        buildtype: [macos-release]
+        # Runaria: trzy warianty z dwóch pul maszyn. Pula arm64 GitHuba bywa bez wolnych maszyn ("not acquired by Runner",
+        # 11-12.12.2026 wszystkie próby), pula Intel przydziela je od razu. Publikacja bierze pierwszy, który się uda:
+        # 1. macos-15 arm64 natywnie, 2. macos-15-intel z kompilacją krzyżową na arm64, 3. macos-15-intel dla Intela
+        # (na Apple Silicon działa przez Rosetta). Szczegóły: ZMIANY.md serwera, sekcja 9.
         include:
           - os: macos-15
             triplet: arm64-osx
+            arch: arm64
+            buildtype: macos-release
             cmake_build_type: Release
-          - os: macos-26
+          - os: macos-15-intel
             triplet: arm64-osx
+            arch: arm64
+            buildtype: macos-release
+            cmake_build_type: Release
+          - os: macos-15-intel
+            triplet: x64-osx
+            arch: x86_64
+            buildtype: macos-release
             cmake_build_type: Release
 
     steps:
@@ -69,9 +78,9 @@ jobs:
             ${{ github.workspace }}/vcpkg/downloads
             ${{ github.workspace }}/vcpkg/installed
             ${{ github.workspace }}/vcpkg/buildtrees
-          key: vcpkg-${{ matrix.os }}-${{ matrix.buildtype }}-${{ steps.hash.outputs.hash }}
+          key: vcpkg-${{ matrix.os }}-${{ matrix.triplet }}-${{ matrix.buildtype }}-${{ steps.hash.outputs.hash }}
           restore-keys: |
-            vcpkg-${{ matrix.buildtype }}-
+            vcpkg-${{ matrix.os }}-${{ matrix.triplet }}-${{ matrix.buildtype }}-
 
       - name: Setup Python
         id: python
@@ -117,6 +126,7 @@ jobs:
             -DVCPKG_TARGET_TRIPLET="${VCPKG_TARGET_TRIPLET}" \
             -DVCPKG_OVERLAY_TRIPLETS="${GITHUB_WORKSPACE}/overlay-triplets" \
             -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0 \
+            -DCMAKE_OSX_ARCHITECTURES=${{ matrix.arch }} \
             -DTOGGLE_BIN_FOLDER=ON \
             -DOPTIONS_ENABLE_IPO=OFF \
             -DOTCLIENT_BUILD_TESTS=OFF \
@@ -129,7 +139,7 @@ jobs:
       - name: Create app bundle archive
         env:
           BUILD_DIR: build-${{ matrix.buildtype }}
-          ARTIFACT_NAME: otclient-${{ matrix.os }}-${{ matrix.buildtype }}
+          ARTIFACT_NAME: otclient-${{ matrix.os }}-${{ matrix.triplet }}-${{ matrix.buildtype }}
         run: |
           cd "${BUILD_DIR}/bin"
           # Runaria: pliki gry w Contents/Resources (klient szuka ich tam po uruchomieniu z Findera)
@@ -145,6 +155,6 @@ jobs:
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: otclient-${{ matrix.os }}-${{ matrix.buildtype }}-${{ github.sha }}
-          path: build-${{ matrix.buildtype }}/bin/otclient-${{ matrix.os }}-${{ matrix.buildtype }}.zip
+          name: otclient-${{ matrix.os }}-${{ matrix.triplet }}-${{ matrix.buildtype }}-${{ github.sha }}
+          path: build-${{ matrix.buildtype }}/bin/otclient-${{ matrix.os }}-${{ matrix.triplet }}-${{ matrix.buildtype }}.zip
           if-no-files-found: error
