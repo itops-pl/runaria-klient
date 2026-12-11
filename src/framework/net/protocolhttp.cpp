@@ -623,29 +623,34 @@ namespace {
     void applyRunariaTls()
     {
         std::call_once(g_runariaTlsOnce, [] {
-#ifndef _WIN32
-            // (Windows: ix z OpenSSL czyta przy "SYSTEM" magazyn certyfikatów Windows; ścieżka do pliku,
-            // np. z polskimi znakami w nazwie użytkownika, przechodziłaby przez stronę kodową ANSI)
-            if (g_resources.isUserWriteDirFile("/cacert.pem"))
-                return; // tylko plik z katalogu gry
-            std::string directory = g_resources.getRealDir("/cacert.pem");
-            if (directory.empty())
+            // Runaria: treść cacert.pem z folderu gry podana ix w pamięci (caFile z "-----BEGIN CERTIFICATE-----"
+            // = PEM w pamięci, IXSocketOpenSSL::openSSLAddCARootsFromString), na każdej platformie.
+            // Wcześniej Windows używał "SYSTEM", czyli magazynu certyfikatów Windows. Świeży Windows nie ma tam
+            // od razu ISRG Root X2 (Windows dociąga główne certyfikaty dopiero przy pierwszym użyciu przez
+            // CryptoAPI, a Edge/Chrome mają własny magazyn), a łańcuch Let's Encrypt runaria.pl (YE1 -> Root YE)
+            // kończy się na X2. Wtedy grafiki, aktualizacja i liczba graczy nie działały, a logowanie
+            // (httplogin.cpp, cacert.pem) tak. Treść w pamięci omija też ścieżki z polskimi znakami (strona ANSI).
+            if (g_resources.isUserWriteDirFile("/cacert.pem")) {
+                g_logger.warning("cacert.pem from the user directory ignored, using system CA store");
+                return; // tylko plik z katalogu gry (albo zweryfikowanej nakładki aktualizacji)
+            }
+            std::string pem;
+            try {
+                pem = g_resources.readFileContents("/cacert.pem");
+            } catch (const std::exception& e) {
+                g_logger.warning("cacert.pem not readable ({}), using system CA store", e.what());
                 return;
-            if (directory.back() != '/' && directory.back() != '\\')
-                directory.push_back('/');
-            const std::string path = directory + "cacert.pem";
-            std::error_code ec;
-            if (!std::filesystem::is_regular_file(path, ec)) {
-                g_logger.warning("cacert.pem not found as a regular file ({}), using system CA store", path);
+            }
+            if (pem.find("-----BEGIN CERTIFICATE-----") == std::string::npos) {
+                g_logger.warning("cacert.pem has no certificates, using system CA store");
                 return;
             }
             ix::SocketTLSOptions tls;
-            tls.caFile = path;
+            tls.caFile = std::move(pem);
             if (g_ixHttpClient)
                 g_ixHttpClient->setTLSOptions(tls);
             for (const auto& client : g_ixDownloadClients)
                 client->setTLSOptions(tls);
-#endif
         });
     }
 }
