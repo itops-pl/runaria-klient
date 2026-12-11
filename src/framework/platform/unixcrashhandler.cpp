@@ -25,6 +25,7 @@
 #include "crashhandler.h"
 #include <framework/global.h>
 #include <framework/core/application.h>
+#include <framework/core/resourcemanager.h>
 
 #ifndef __USE_GNU
 #define __USE_GNU
@@ -105,7 +106,12 @@ void crashHandler(int signum, siginfo_t* info, void* secret)
 
     g_logger.info(ss.str());
 
-    std::string fileName = "crash_report.log";
+    // Runaria: raport w katalogu zapisu użytkownika (folder gry bywa tylko do odczytu, a na macOS bieżący
+    // katalog to "/"), skąd moduł client_raport_awarii przy następnym starcie proponuje wysłanie go do nas.
+    std::string fileName = g_resources.getWriteDir();
+    if (!fileName.empty() && fileName.back() != '/')
+        fileName += '/';
+    fileName += "raport-awarii.log";
     std::ofstream fout(fileName.c_str(), std::ios::out | std::ios::app);
     if(fout.is_open() && fout.good()) {
         fout << "== application crashed\n";

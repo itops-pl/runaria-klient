@@ -39,6 +39,11 @@
 #endif
 
 #include <framework/core/graphicalapplication.h>
+#include <framework/core/resourcemanager.h>
+#include <framework/stdext/string.h>
+
+#include <cstring>
+#include <filesystem>
 
 const char* getExceptionName(const DWORD exceptionCode)
 {
@@ -108,9 +113,13 @@ void Stacktrace(LPEXCEPTION_POINTERS e, std::stringstream& ss)
             break;
 
         dwModBase = SymGetModuleBase(process, sf.AddrPC.Offset);
-        if (dwModBase)
+        if (dwModBase) {
             GetModuleFileName(reinterpret_cast<HINSTANCE>(dwModBase), modname, MAX_PATH);
-        else {
+            // Runaria: sama nazwa modułu, bez ścieżki (C:\Users\<nazwa konta Windows>\... to dane gracza,
+            // a raport może trafić do nas). memmove, bo zakresy się nakładają.
+            if (const char* ukosnik = strrchr(modname, '\\'))
+                memmove(modname, ukosnik + 1, strlen(ukosnik + 1) + 1);
+        } else {
 #ifdef _MSC_VER
             strcpy_s(modname, sizeof(modname), "Unknown");
 #else
@@ -170,16 +179,30 @@ LONG CALLBACK ExceptionHandler(const LPEXCEPTION_POINTERS e)
 
     g_logger.info(oss.str());
 
-    char dir[MAX_PATH];
-    DWORD len = GetCurrentDirectory(sizeof(dir), dir);
-    if (len == 0 || len >= sizeof(dir)) {
-        g_logger.error("Failed to get current directory for crash report");
-        return EXCEPTION_CONTINUE_SEARCH;
+    // Runaria: raport w katalogu zapisu użytkownika (zawsze zapisywalny, w odróżnieniu od folderu gry), skąd
+    // moduł client_raport_awarii przy następnym starcie proponuje wysłanie go do nas.
+    // Katalog zapisu jest w UTF-8 (np. polskie litery w nazwie konta Windows), więc ścieżka przez UTF-16.
+    std::string fileName;
+    std::filesystem::path filePath;
+    const std::string writeDir = g_resources.getWriteDir();
+    if (!writeDir.empty() && stdext::is_valid_utf8(writeDir)) {
+        fileName = writeDir;
+        if (fileName.back() != '/' && fileName.back() != '\\')
+            fileName += '\\';
+        fileName += "raport-awarii.log";
+        filePath = std::filesystem::path(stdext::utf8_to_utf16(fileName));
+    } else {
+        char dir[MAX_PATH];
+        DWORD len = GetCurrentDirectory(sizeof(dir), dir);
+        if (len == 0 || len >= sizeof(dir)) {
+            g_logger.error("Failed to get current directory for crash report");
+            return EXCEPTION_CONTINUE_SEARCH;
+        }
+        fileName = fmt::format("{}\\raport-awarii.log", dir);
+        filePath = std::filesystem::path(fileName);
     }
 
-    std::string fileName = fmt::format("{}\\crashreport.log", dir);
-
-    std::ofstream fout(fileName, std::ios::out | std::ios::app);
+    std::ofstream fout(filePath, std::ios::out | std::ios::app);
     if (fout.is_open()) {
         fout << oss.str();
         fout.close();
@@ -188,12 +211,15 @@ LONG CALLBACK ExceptionHandler(const LPEXCEPTION_POINTERS e)
         g_logger.error("Failed to save crash report to {}", fileName);
     }
 
+    // Runaria: komunikat po polsku i angielsku (bajty UTF-8 jako escape, MSVC bez /utf-8), MessageBoxW
     std::string msg = fmt::format(
-        "The application has crashed.\n\n"
-        "A crash report has been written to:\n{}",
+        "Runaria zamkn\xC4\x99\xC5\x82" "a si\xC4\x99 z b\xC5\x82\xC4\x99" "dem. Przy nast\xC4\x99pnym uruchomieniu gra zapyta, "
+        "czy wys\xC5\x82" "a\xC4\x87 nam raport.\n\n"
+        "Runaria has crashed. On the next start the game will ask whether to send us the report.\n\n{}",
         fileName
     );
-    MessageBoxA(nullptr, msg.c_str(), "Application crashed", MB_OK | MB_ICONERROR);
+    const auto text = stdext::is_valid_utf8(msg) ? stdext::utf8_to_utf16(msg) : stdext::latin1_to_utf16(msg);
+    MessageBoxW(nullptr, text.c_str(), L"Runaria", MB_OK | MB_ICONERROR);
 
     return EXCEPTION_CONTINUE_SEARCH;
 }

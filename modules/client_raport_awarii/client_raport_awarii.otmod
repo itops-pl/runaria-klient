@@ -1,0 +1,10 @@
+Module
+  name: client_raport_awarii
+  description: Runaria - po awarii klienta pyta gracza, czy wysłać raport awarii na runaria.pl
+  author: Runaria
+  sandboxed: true
+  autoload: true
+  autoload-priority: 300
+  scripts: [ client_raport_awarii ]
+  @onLoad: init()
+  @onUnload: terminate()
