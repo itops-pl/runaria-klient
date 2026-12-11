@@ -106,7 +106,9 @@ void crashHandler(int signum, siginfo_t* info, void* secret)
 
     g_logger.info(ss.str());
 
-    // Runaria: raport w katalogu zapisu użytkownika (folder gry bywa tylko do odczytu, a na macOS bieżący
+    // Runaria: UWAGA, CRASH_HANDLER jest dziś włączany tylko dla MSVC (src/CMakeLists.txt), więc ten plik nie jest
+    // kompilowany. Gdyby go włączyć: raport zawiera rejestry, których client_raport_awarii nie powinien wysyłać.
+    // Raport w katalogu zapisu użytkownika (folder gry bywa tylko do odczytu, a na macOS bieżący
     // katalog to "/"), skąd moduł client_raport_awarii przy następnym starcie proponuje wysłanie go do nas.
     std::string fileName = g_resources.getWriteDir();
     if (!fileName.empty() && fileName.back() != '/')
