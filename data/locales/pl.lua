@@ -602,6 +602,8 @@ locale = {
     ["female"] = "kobieta",
     ["male"] = "mężczyzna",
     ["Today's boosted creature: %s. It gives more experience and loot and respawns faster."] = "Dzisiejszy wzmocniony potwór: %s. Daje więcej doświadczenia i łupów oraz szybciej się odradza.",
+    ["your skill has advanced to level %d"] = "umiejętność wzrosła do poziomu %d",
+    ["Skill"] = "Umiejętność",
     ["Today's boosted boss: %s. It drops more loot and counts more kills for the bosstiary."] = "Dzisiejszy wzmocniony boss: %s. Zostawia więcej łupów i liczy się podwójnie do bosstiariusza.",
   }
 }

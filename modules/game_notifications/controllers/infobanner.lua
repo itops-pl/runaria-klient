@@ -74,15 +74,18 @@ local skinType = {
     mount = 3
 }
 
+-- Runaria: numery umiejętności tak, jak serwer je wysyła w zdarzeniu awansu (Canary CipbiaSkills_t,
+-- src/utils/utils_definitions.hpp). Wcześniej 1..8: awans tarczy (6) pokazywał „Distance Fighting”,
+-- a topór (10), miecz (8) itd. pokazywał samo „Skill”.
 local SkillId = {
     Magic = 1,
-    Sword = 2,
-    Club = 3,
-    Axe = 4,
-    Fist = 5,
-    Distance = 6,
-    Shielding = 7,
-    Fishing = 8
+    Shielding = 6,
+    Distance = 7,
+    Sword = 8,
+    Club = 9,
+    Axe = 10,
+    Fist = 11,
+    Fishing = 13
 }
 
 local skillNames = {
@@ -268,8 +271,9 @@ function notificationsController:onClientEvent(eventCat, ...)
             name = "Skill",
             icon = "fist"
         }
-        title = type(title) == 'string' and title:format(data.name) or title
-        description = type(description) == 'string' and description:format(level) or description
+        -- Runaria: nazwa umiejętności i opis po polsku (data/locales/pl.lua), jak na liście umiejętności
+        title = type(title) == 'string' and title:format(tr(data.name)) or title
+        description = type(description) == 'string' and tr(description):format(level) or description
         img = type(img) == 'string' and img:format(data.icon) or img
 
     elseif eventCat == eventCategory.CLIENT_EVENT_TYPE_COSMETIC then
