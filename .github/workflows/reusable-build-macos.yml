@@ -36,16 +36,6 @@ jobs:
             arch: arm64
             buildtype: macos-release
             cmake_build_type: Release
-          - os: macos-15-intel
-            triplet: arm64-osx
-            arch: arm64
-            buildtype: macos-release
-            cmake_build_type: Release
-          - os: macos-15-intel
-            triplet: x64-osx
-            arch: x86_64
-            buildtype: macos-release
-            cmake_build_type: Release
 
     steps:
       - name: Checkout repository

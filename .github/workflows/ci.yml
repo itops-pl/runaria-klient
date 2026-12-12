@@ -318,11 +318,8 @@ jobs:
             strip --strip-debug art/linux-linux-release/otclient
             pakuj art/linux-linux-release Runaria-Linux-test.zip
           fi
-          # Runaria: macOS, pierwszy udany wariant w kolejności: arm64 natywnie, arm64 z kompilacji krzyżowej, Intel
-          mac=""
-          for w in macos-15-arm64-osx macos-15-intel-arm64-osx macos-15-intel-x64-osx; do
-            [ -n "$mac" ] || mac=$(find art -name "otclient-$w-macos-release.zip" | head -1)
-          done
+          # Runaria: macOS tylko Apple Silicon (arm64), budowany natywnie na macos-15 (warianty Intel padały na libpng i zostały usunięte)
+          mac=$(find art -name "otclient-macos-15-arm64-osx-macos-release.zip" | head -1)
           if [ -n "$mac" ]; then cp "$mac" out/Runaria-macOS.zip; echo "macOS: $mac"; fi
           apk=$(find art -path '*android-release*' -name '*.apk' | head -1)
           if [ -n "$apk" ]; then cp "$apk" out/Runaria-Android.apk; fi
