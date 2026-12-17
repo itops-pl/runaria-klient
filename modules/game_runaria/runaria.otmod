@@ -1,0 +1,12 @@
+Module
+  name: game_runaria
+  description: Runaria links window (Discord, guides, rules)
+  author: Runaria
+  website: https://runaria.pl
+  sandboxed: true
+  scripts: [ runaria ]
+  @onLoad: runariaController:init()
+  @onUnload: runariaController:terminate()
+  dependencies:
+    - game_interface
+    - game_mainpanel

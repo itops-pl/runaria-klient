@@ -1,0 +1,51 @@
+RunariaLinkButton < Button
+  height: 22
+  margin-top: 4
+  font: verdana-11px-antialised
+  color: #f1d27a
+
+MiniWindow
+  id: runariaWindow
+  height: 165
+  &save: true
+
+  UIWidget
+    id: miniwindowIcon
+    anchors.top: miniwindowHeader.top
+    anchors.left: miniwindowHeader.left
+    margin-top: 2
+    margin-left: 4
+    image-source: /images/topbuttons/runaria
+    image-rect: 0 0 12 12
+    image-smooth: false
+
+  Label
+    id: miniwindowTitle
+    anchors.top: miniwindowHeader.top
+    anchors.left: miniwindowHeader.left
+    anchors.right: miniwindowHeader.right
+    margin-top: 2
+    margin-left: 20
+    margin-right: 50
+    font: verdana-11px-monochrome
+    height: 13
+    text: Runaria
+    color: #c9a24a
+
+  MiniWindowContents
+    padding-left: 5
+    padding-right: 5
+    padding-bottom: 5
+    layout: verticalBox
+
+    RunariaLinkButton
+      id: discord
+      margin-top: 5
+    RunariaLinkButton
+      id: start
+    RunariaLinkButton
+      id: hunting
+    RunariaLinkButton
+      id: rules
+    RunariaLinkButton
+      id: shop
