@@ -484,11 +484,22 @@ local function onLoginWait(message, time)
     resendWaitEvent = scheduleEvent(resendWait, time * 1000)
 end
 
+-- Runaria: sesja gry jest ważna dobę. Gdy serwer odpowie, że wygasła, lista postaci z tą samą sesją dawałaby
+-- ten sam błąd przy każdej próbie, więc po zamknięciu komunikatu wracamy do okna logowania.
+local function isSessionExpiredMessage(message)
+    return type(message) == 'string' and message:lower():find('session has expired', 1, true) ~= nil
+end
+
 function onGameLoginError(message)
     CharacterList.destroyLoadBox()
+    local sessionExpired = isSessionExpiredMessage(message)
     errorBox = displayErrorBox(tr('Login Error'), message)
     errorBox.onOk = function()
         errorBox = nil
+        if sessionExpired and charactersWindow then
+            CharacterList.hide(true)
+            return
+        end
         CharacterList.showAgain()
     end
 end

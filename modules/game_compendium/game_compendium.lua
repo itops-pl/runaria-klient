@@ -12,6 +12,8 @@ local OTC_REDEMPTION_URL = nil
 
 -- Display order and presentation of the known news categories.
 local CATEGORIES = {
+    -- Runaria: newsy serwera (z /api/login, type "news") jako pierwsza kategoria, nad wbudowanym poradnikiem
+    { id = "RUNARIA", text = "Runaria", icon = "icon-news-major-updates" },
     { id = "MAJOR UPDATES", text = "Major Updates", icon = "icon-news-major-updates" },
     { id = "PLAYER GUIDE", text = "Player Guide", icon = "icon-news-player-guide" },
     { id = "CLIENT FEATURES", text = "Client Features", icon = "icon-news-client-features" },
@@ -28,6 +30,10 @@ local compendiumButton = nil
 local treeView = nil
 local categoryRadioGroup = nil
 local newsData = nil
+-- Runaria: ostatnia odpowiedź serwera z newsami (świeża albo z pamięci podręcznej), osobno od poradnika z paczki
+local remoteNews = nil
+local RUNARIA_CATEGORY = "RUNARIA"
+local MAX_REMOTE_ENTRIES = 30
 local needsRebuild = true
 local newsRequestId = nil
 local otcRequestId = nil
@@ -77,6 +83,15 @@ local ALLOWED_HTML_ATTRIBUTES = {
     style = true, width = true, height = true, src = true, alt = true, href = true,
     align = true, valign = true, border = true, cellpadding = true, cellspacing = true,
     colspan = true, rowspan = true, vspace = true, hspace = true, title = true, bgcolor = true
+}
+
+-- Runaria: biała lista znaczników. Wszystko inne (script, style, link, html, nieznane) nie wychodzi jako znacznik.
+local ALLOWED_HTML_TAGS = {
+    p = true, br = true, hr = true, b = true, strong = true, i = true, em = true, u = true, s = true,
+    span = true, div = true, center = true, font = true, small = true, big = true, sub = true, sup = true,
+    h1 = true, h2 = true, h3 = true, h4 = true, h5 = true, h6 = true, blockquote = true, pre = true, code = true,
+    table = true, thead = true, tbody = true, tfoot = true, tr = true, td = true, th = true,
+    ul = true, ol = true, li = true, a = true, img = true
 }
 
 local function stripUnsafeAttributes(tag)
@@ -133,6 +148,36 @@ local function stripUnsafeAttributes(tag)
     return table.concat(parts)
 end
 
+-- Runaria: jedno przejście po wszystkich "<". Zostaje tylko kompletny znacznik z białej listy, odbudowany przez
+-- stripUnsafeAttributes; każdy inny "<" staje się tekstem (&lt;). Poprzedni filtr dało się obejść sklejonym
+-- "<scr<script></script>ipt>" (usuwanie par było jednoprzebiegowe) i znacznikiem bez ">" na końcu treści,
+-- którego atrybuty (*text, on*) silnik HTML i tak wykonywał jako Lua.
+local function neutralizeTags(text)
+    local out, pos = {}, 1
+    while true do
+        local lt = text:find("<", pos, true)
+        if not lt then
+            out[#out + 1] = text:sub(pos)
+            break
+        end
+        out[#out + 1] = text:sub(pos, lt - 1)
+
+        local closeName, closeEnd = text:match("^</(%a[%w]*)%s*>()", lt)
+        local openTag, openEnd = text:match("^(<%a[^<>]*>)()", lt)
+        if closeName and ALLOWED_HTML_TAGS[closeName:lower()] then
+            out[#out + 1] = "</" .. closeName .. ">"
+            pos = closeEnd
+        elseif openTag and ALLOWED_HTML_TAGS[openTag:match("^<(%w+)"):lower()] then
+            out[#out + 1] = stripUnsafeAttributes(openTag)
+            pos = openEnd
+        else
+            out[#out + 1] = "&lt;"
+            pos = lt + 1
+        end
+    end
+    return table.concat(out)
+end
+
 -- Remote/bundled content is untrusted: drop scripts, styles and Lua-evaluated attributes.
 -- Valid http(s) links are stored in `links` and the anchor only receives their index.
 local function sanitizeHtml(text, links)
@@ -141,8 +186,14 @@ local function sanitizeHtml(text, links)
     end
 
     text = text:gsub("<!%-%-.-%-%->", "")
-    text = text:gsub("<[sS][cC][rR][iI][pP][tT].-</[sS][cC][rR][iI][pP][tT]%s*>", "")
-    text = text:gsub("<[sS][tT][yY][lL][eE].-</[sS][tT][yY][lL][eE]%s*>", "")
+    -- Runaria: do skutku, bo usunięcie jednej pary mogło skleić następną; resztki i tak zatrzyma neutralizeTags
+    local removed
+    repeat
+        local scripts, styles
+        text, scripts = text:gsub("<[sS][cC][rR][iI][pP][tT].-</[sS][cC][rR][iI][pP][tT]%s*>", "")
+        text, styles = text:gsub("<[sS][tT][yY][lL][eE].-</[sS][tT][yY][lL][eE]%s*>", "")
+        removed = scripts + styles
+    until removed == 0
     -- Relative/empty image sources would resolve against the module folder and fail to load.
     text = text:gsub("<[iI][mM][gG][^>]*>", function(tag)
         if tag:find("[sS][rR][cC]%s*=%s*[\"']?[hH][tT][tT][pP][sS]?://") then
@@ -150,7 +201,7 @@ local function sanitizeHtml(text, links)
         end
         return ""
     end)
-    text = text:gsub("<[%a][^>]*>", stripUnsafeAttributes)
+    text = neutralizeTags(text)
     text = text:gsub('<[aA](%s[^>]*)>', function(attrs)
         local href = attrs:match('%s[hH][rR][eE][fF]="([^"]*)"')
         attrs = attrs:gsub('%s[hH][rR][eE][fF]="[^"]*"', "")
@@ -225,13 +276,59 @@ local function readNewsFile(path)
     return result
 end
 
-local function loadLocalNews()
-    local bundled = readNewsFile(BUNDLED_NEWS_FILE)
-    local cached = readNewsFile(CACHED_NEWS_FILE)
-    if cached and (not bundled or getDataTimestamp(cached) >= getDataTimestamp(bundled)) then
-        return cached
+-- Runaria: newsy serwera nie zastępują poradnika z paczki, tylko stają nad nim w kategorii "Runaria".
+-- Z odpowiedzi serwera bierzemy wyłącznie tytuł, treść i datę; kategorię, typ i id nadajemy sami, żeby zdalna
+-- treść nie mogła podmienić ani pogrupować wpisów poradnika. Treść i tak przechodzi przez sanitizeHtml.
+local function combineNews(bundled, remote)
+    local entries = {}
+    if isValidNewsData(remote) then
+        for index, entry in ipairs(remote.gamenews) do
+            if index > MAX_REMOTE_ENTRIES then
+                break
+            end
+            if type(entry) == "table" and type(entry.headline) == "string" and type(entry.message) == "string" then
+                entries[#entries + 1] = {
+                    id = "runaria-" .. tostring(index),
+                    headline = entry.headline,
+                    message = entry.message,
+                    publishdate = entry.publishdate,
+                    category = RUNARIA_CATEGORY,
+                    type = "REGULAR"
+                }
+            end
+        end
     end
-    return bundled
+    if isValidNewsData(bundled) then
+        for _, entry in ipairs(bundled.gamenews) do
+            entries[#entries + 1] = entry
+        end
+    end
+    return {
+        gamenews = entries,
+        lastupdatetimestamp = math.max(getDataTimestamp(bundled), getDataTimestamp(remote))
+    }
+end
+
+-- Tytuły i treści jako jeden napis, do sprawdzenia, czy odpowiedź serwera różni się od tego, co już mamy.
+local function newsFingerprint(data)
+    if not isValidNewsData(data) then
+        return ""
+    end
+    local parts = {}
+    for index, entry in ipairs(data.gamenews) do
+        if index > MAX_REMOTE_ENTRIES then
+            break
+        end
+        if type(entry) == "table" then
+            parts[#parts + 1] = tostring(entry.headline) .. "\0" .. tostring(entry.message)
+        end
+    end
+    return table.concat(parts, "\1")
+end
+
+local function loadLocalNews()
+    remoteNews = readNewsFile(CACHED_NEWS_FILE)
+    return combineNews(readNewsFile(BUNDLED_NEWS_FILE), remoteNews)
 end
 
 local function saveNewsCache(data)
@@ -559,7 +656,9 @@ local function requestRemoteNews()
         return
     end
 
-    newsRequestId = HTTP.post(Services.status, json.encode({ type = "news" }), function(message, err)
+    -- Runaria: tabela zamiast gotowego tekstu, żeby HTTP.post wysłał Content-Type application/json.
+    -- Tekst szedł jako formularz i strona odrzucała go kodem 403 (ochrona przed formularzami z innych stron).
+    newsRequestId = HTTP.post(Services.status, { type = "news" }, function(message, err)
         newsRequestId = nil
         if err then
             g_logger.warning("[Compendium] News request failed: " .. tostring(err))
@@ -572,18 +671,21 @@ local function requestRemoteNews()
             return
         end
 
-        local status, remoteNews = pcall(json.decode, jsonPart)
-        if not status or not isValidNewsData(remoteNews) or #remoteNews.gamenews == 0 then
+        -- Runaria: pusta lista jest poprawną odpowiedzią (newsy wycofane), pusty obiekt to błąd po stronie serwera
+        local status, remote = pcall(json.decode, jsonPart)
+        if not status or not isValidNewsData(remote) then
             g_logger.warning("[Compendium] News response has an invalid format")
             return
         end
 
-        if getDataTimestamp(remoteNews) <= getDataTimestamp(newsData) then
+        -- Runaria: bez zmian w treści nie przebudowujemy okna, które gracz właśnie czyta
+        if newsFingerprint(remote) == newsFingerprint(remoteNews) then
             return
         end
 
-        saveNewsCache(remoteNews)
-        newsData = remoteNews
+        saveNewsCache(remote)
+        remoteNews = remote
+        newsData = combineNews(readNewsFile(BUNDLED_NEWS_FILE), remoteNews)
         needsRebuild = true
         if isUiAlive() and compendiumController.ui:isVisible() then
             buildNewsUI()
@@ -717,6 +819,7 @@ function compendiumController:onTerminate()
     end
 
     newsData = nil
+    remoteNews = nil
     otcPageCache = nil
     needsRebuild = true
 end
